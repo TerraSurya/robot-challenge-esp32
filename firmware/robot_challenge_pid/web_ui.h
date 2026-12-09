@@ -193,16 +193,42 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   <!-- TAB 3: MISI KOTAK & WALL MERAH 30CM -->
   <div id="pn3" class="ctrl hide">
     <div class="card">
+      <div class="lbl">Uji 3 Sensor Garis</div>
+      <p class="sub">Saat STOP, pilih aksi lalu posisikan ketiga sensor di atas garis hitam dalam 30 detik. Robot menjalankan satu aksi lalu berhenti.</p>
+      <div class="wiz">
+        <button class="btn" onclick="cmd('uji_mundur')">Siaga Mundur</button>
+        <button class="btn" onclick="cmd('uji_putar')">Siaga Putar Balik 180°</button>
+      </div>
+    </div>
+    <div class="card">
       <div class="lbl" style="margin-bottom:6px;color:var(--wn)">🧱 Pengaturan Hindar Wall Merah (30 cm)</div>
-      <div class="sub" style="margin-bottom:8px">Trapesium US Depan (tanpa US Kiri): berangkat belok <b>KIRI</b> luar arena, balik belok <b>KANAN</b> luar arena.</div>
-      <div class="row"><span class="lbl">Jarak Mulai Belok Depan (cm)</span><div class="step"><button onclick="step('bdp',-0.5)">-</button><span id="l_bdp" class="mono">18.0</span><button onclick="step('bdp',0.5)">+</button></div></div>
+      <p class="sub">Tekan Run saat STOP. Ambang jarak diuji dengan robot diam. Sudut dihitung dari durasi putar. Ukur hasil gerak langsung di lantai.</p>
+      <label class="row"><span class="lbl">Arah keluar untuk uji sudut</span>
+        <select id="wallDir"><option value="l">Kiri (Start)</option><option value="r">Kanan (Balik)</option></select>
+      </label>
+      <div class="row"><span class="lbl">Jarak Mulai Belok Depan (cm)</span><div class="step"><button onclick="step('bdp',-0.5)">-</button><span id="l_bdp" class="mono">18.0</span><button onclick="step('bdp',0.5)">+</button><button class="btn" onclick="cmd('uji_bdp')" aria-label="Uji ambang jarak depan">Run</button></div></div>
       <input id="bdp" type="range" min="10" max="32" step="0.5" oninput="sp('bdp',this.value)">
-      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Buka Keluar Arena (ms)</span><div class="step"><button onclick="step('tout',-20)">-</button><span id="l_tout" class="mono">620</span><button onclick="step('tout',20)">+</button></div></div>
-      <input id="tout" type="range" min="250" max="1500" step="20" oninput="sp('tout',this.value)">
-      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Lurus Lewati Wall 30cm (ms)</span><div class="step"><button onclick="step('tpas',-25)">-</button><span id="l_tpas" class="mono">950</span><button onclick="step('tpas',25)">+</button></div></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Buka Keluar Arena (ms)</span><div class="step"><button onclick="step('tout',-20)">-</button><span id="l_tout" class="mono">620</span><button onclick="step('tout',20)">+</button><button class="btn" onclick="cmd('uji_tout')" aria-label="Uji durasi buka jalur">Run</button></div></div>
+      <input id="tout" type="range" min="250" max="1500" step="10" oninput="sp('tout',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Lurus Lewati Wall 30cm (ms)</span><div class="step"><button onclick="step('tpas',-25)">-</button><span id="l_tpas" class="mono">950</span><button onclick="step('tpas',25)">+</button><button class="btn" onclick="cmd('uji_tpas')" aria-label="Uji durasi lewati dinding">Run</button></div></div>
       <input id="tpas" type="range" min="400" max="2200" step="25" oninput="sp('tpas',this.value)">
-      <div class="row" style="margin-top:8px"><span class="lbl">Kecepatan Manuver Hindar</span><div class="step"><button onclick="step('wspd',-2)">-</button><span id="l_wspd" class="mono">78</span><button onclick="step('wspd',2)">+</button></div></div>
-      <input id="wspd" type="range" min="48" max="140" step="2" oninput="sp('wspd',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Kecepatan Manuver Hindar</span><div class="step"><button onclick="step('wspd',-2)">-</button><span id="l_wspd" class="mono">78</span><button onclick="step('wspd',2)">+</button><button class="btn" onclick="cmd('uji_wspd')" aria-label="Uji kecepatan Wall">Run</button></div></div>
+      <input id="wspd" type="range" min="62" max="160" step="1" oninput="sp('wspd',this.value)">
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="angout">Sudut Belok Keluar (°)</label>
+        <div class="step"><span class="mono" id="l_angout">72</span><button class="btn" onclick="cmd('uji_angout')" aria-label="Uji sudut keluar">Run</button></div>
+      </div>
+      <input id="angout" type="range" min="15" max="120" step="1" oninput="sp('angout',this.value)">
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="angpar">Sudut Belok Sejajar (°)</label>
+        <div class="step"><span class="mono" id="l_angpar">75</span><button class="btn" onclick="cmd('uji_angpar')" aria-label="Uji sudut sejajar">Run</button></div>
+      </div>
+      <input id="angpar" type="range" min="15" max="120" step="1" oninput="sp('angpar',this.value)">
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="angret">Sudut Belok Kembali (°)</label>
+        <div class="step"><span class="mono" id="l_angret">48</span><button class="btn" onclick="cmd('uji_angret')" aria-label="Uji sudut kembali">Run</button></div>
+      </div>
+      <input id="angret" type="range" min="15" max="120" step="1" oninput="sp('angret',this.value)">
       <div class="wiz" style="margin-top:8px">
         <button class="btn" onclick="cmd('tes_av_l')">🧪 Tes Hindar Kiri (Start)</button>
         <button class="btn" onclick="cmd('tes_av_r')">🧪 Tes Hindar Kanan (Balik)</button>
@@ -371,8 +397,9 @@ function applyStatus(d){
     const v=d.g[i];
     document.getElementById('g'+i).textContent=v+'%';
     const brEl=document.getElementById('b'+i);
-    brEl.style.width=v+'%'; brEl.className='bar'+(v>60?' blk':'');
-    document.getElementById('t'+i).textContent=v>60?'GARIS HITAM':'PUTIH';
+    const black=(d.black & (1<<i))!==0;
+    brEl.style.width=v+'%'; brEl.className='bar'+(black?' blk':'');
+    document.getElementById('t'+i).textContent=black?'GARIS HITAM':'PUTIH';
   }
   document.getElementById('vUD').textContent=d.ud>=900?'LAPANG':d.ud.toFixed(1)+' cm';
   document.getElementById('vUK').textContent=d.uk>=900?'BYPASS':d.uk.toFixed(1)+' cm';
@@ -386,7 +413,7 @@ async function loadConfig(){
   try{
     const c=await fetchJSON('/config',{},2000,1);
     curRev=c.rev;
-    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','wspd','tpush','tmund','mdk'].forEach(k=>{
+    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','wspd','angout','angpar','angret','tpush','tmund','mdk'].forEach(k=>{
       if(c[k]!==undefined){
         const el=document.getElementById(k); if(el)el.value=c[k];
         const lb=document.getElementById('l_'+k); if(lb)lb.textContent=c[k];
@@ -465,14 +492,15 @@ function toggleRun(){
 
 async function cmd(c){
   if(busyReq || manualWanted==='stop') return;
-  motionPending=['start','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
+  motionPending=c.startsWith('uji_') || ['start','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
   if(motionPending) document.getElementById('btnRun').textContent='STOP';
   busyReq=true; showToast('Mengirim perintah...');
   try{
     const version=commandVersion;
     await flushSettings();
     if(version!==commandVersion) return;
-    commandRequest=fetchJSON('/cmd?c='+encodeURIComponent(c),{method:'POST'},2000);
+    const dir=document.getElementById('wallDir').value;
+    commandRequest=fetchJSON('/cmd?c='+encodeURIComponent(c)+'&dir='+dir,{method:'POST'},2000);
     const res=await commandRequest;
     if(version!==commandVersion) return;
     isRun=!!res.run; isMan=!!res.man;
