@@ -79,7 +79,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     </div>
     <div style="display:flex;align-items:center;gap:7px">
       <button class="info-btn" onclick="openInfo(true)" title="Panduan Tuning">i</button>
-      <button id="btnRun" class="btn-run" onclick="cmd('toggle')">START</button>
+      <button id="btnRun" class="btn-run" onclick="toggleRun()">START</button>
     </div>
   </div>
 
@@ -235,14 +235,14 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     <div class="card">
       <div class="row">
         <span class="lbl">🕹 Uji Gerak Manual</span>
-        <button id="btnMan" class="btn" style="padding:5px 10px" onclick="toggleMan()">Mode: AUTO</button>
+        <span id="modeStatus" class="sub">Kendali: AUTO</span>
       </div>
       <div class="dpad">
-        <div></div><button class="gbtn" data-m="fwd">▲</button><div></div>
-        <button class="gbtn" data-m="left">◀</button><button class="gbtn" data-m="stop" style="background:#7f1d1d">■</button><button class="gbtn" data-m="right">▶</button>
-        <div></div><button class="gbtn" data-m="rev">▼</button><div></div>
+        <div></div><button class="gbtn" data-m="fwd" aria-label="Maju">▲</button><div></div>
+        <button class="gbtn" data-m="left" aria-label="Belok kiri">◀</button><button class="gbtn" data-m="stop" aria-label="Hentikan robot" style="background:#7f1d1d">■</button><button class="gbtn" data-m="right" aria-label="Belok kanan">▶</button>
+        <div></div><button class="gbtn" data-m="rev" aria-label="Mundur">▼</button><div></div>
       </div>
-      <div class="sub" style="text-align:center">Tahan tombol untuk jalan, lepas untuk berhenti otomatis.</div>
+      <div class="sub" style="text-align:center">Tahan arah untuk mengambil alih. Lepas untuk melanjutkan Auto jika sedang berjalan. Tombol ■ menghentikan robot.</div>
     </div>
   </div>
 
@@ -292,7 +292,11 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
 </div>
 
 <script>
-let isRun=false, isMan=false, curRev=0, busyReq=false, pollTmr=null, slTmr=null, manTmr=null, toastTmr=null;
+let isRun=false, isMan=false, curRev=0, busyReq=false, pollTmr=null, slTmr=null, toastTmr=null;
+let manualWanted=null, manualSent=null, manualBusy=false, activePad=null;
+let commandVersion=0, commandRequest=null, motionPending=false;
+const pendingSettings=new Map();
+let settingsRequest=null;
 const GUIDES={
   1:[
     '<b>Wajib sebelum jalan:</b> Tekan <b>① Kalibrasi Garis (6d)</b> dan geser sensor di atas garis hitam & putih agar bar Putih=0% dan Hitam=&gt;80%.',
@@ -310,7 +314,7 @@ const GUIDES={
   ],
   4:[
     '<b>Tips aman di lapangan:</b> Simpan setelan yang sudah stabil ke <b>Profil A</b> sebelum mencoba kecepatan lebih tinggi di <b>Profil B</b>.',
-    '<b>Jika tombol START tidak merespons:</b> Pastikan mode di kotak Uji Gerak Manual kembali ke <b>Mode: AUTO</b>.'
+    '<b>Saat Auto berjalan:</b> Tahan salah satu arah di D-pad untuk mengoreksi posisi, lalu lepas untuk melanjutkan misi.'
   ]
 };
 
@@ -361,7 +365,7 @@ function applyStatus(d){
   document.getElementById('pL').textContent=d.pl;
   document.getElementById('pR').textContent=d.pr;
   document.getElementById('msgBar').textContent=d.msg;
-  document.getElementById('btnMan').textContent='Mode: '+(isMan?'MANUAL':'AUTO');
+  document.getElementById('modeStatus').textContent='Kendali: '+(isMan?'MANUAL':isRun?'AUTO':'SIAGA');
 
   for(let i=0;i<3;i++){
     const v=d.g[i];
@@ -373,7 +377,7 @@ function applyStatus(d){
   document.getElementById('vUD').textContent=d.ud>=900?'LAPANG':d.ud.toFixed(1)+' cm';
   document.getElementById('vUK').textContent=d.uk>=900?'BYPASS':d.uk.toFixed(1)+' cm';
 
-  if(d.rev && d.rev!==curRev){
+  if(d.rev && d.rev!==curRev && !pendingSettings.size && !settingsRequest){
     loadConfig();
   }
 }
@@ -431,33 +435,56 @@ function step(k,d){
 
 function sp(k,v){
   const lb=document.getElementById('l_'+k); if(lb)lb.textContent=v;
+  pendingSettings.set(k,v);
   clearTimeout(slTmr);
-  slTmr=setTimeout(async()=>{
-    busyReq=true;
-    try{
-      const res=await fetchJSON('/set?k='+encodeURIComponent(k)+'&v='+encodeURIComponent(v),{method:'POST'},1800,1);
-      curRev=res.rev||curRev;
-      showToast('✓ '+k.toUpperCase()+' = '+v);
-    }catch(e){
-      showToast('✕ Gagal kirim, sinyal jauh!',false);
-    }finally{busyReq=false;}
-  },140);
+  slTmr=setTimeout(()=>flushSettings().catch(()=>showToast('Gagal mengirim setelan.',false)),140);
+}
+
+async function flushSettings(){
+  clearTimeout(slTmr);
+  if(!settingsRequest){
+    settingsRequest=(async()=>{
+      while(pendingSettings.size){
+        const [k,v]=pendingSettings.entries().next().value;
+        const res=await fetchJSON('/set?k='+encodeURIComponent(k)+'&v='+encodeURIComponent(v),{method:'POST'},1800,1);
+        if(pendingSettings.get(k)===v) pendingSettings.delete(k);
+        curRev=res.rev||curRev;
+      }
+    })().finally(()=>{settingsRequest=null;});
+  }
+  await settingsRequest;
+}
+
+function toggleRun(){
+  if(isRun || motionPending || activePad || manualWanted){
+    stopManual();
+  } else {
+    cmd('start');
+  }
 }
 
 async function cmd(c){
+  if(busyReq || manualWanted==='stop') return;
+  motionPending=['start','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
+  if(motionPending) document.getElementById('btnRun').textContent='STOP';
   busyReq=true; showToast('Mengirim perintah...');
   try{
-    const res=await fetchJSON('/cmd?c='+encodeURIComponent(c),{method:'POST'},2000,1);
+    const version=commandVersion;
+    await flushSettings();
+    if(version!==commandVersion) return;
+    commandRequest=fetchJSON('/cmd?c='+encodeURIComponent(c),{method:'POST'},2000);
+    const res=await commandRequest;
+    if(version!==commandVersion) return;
     isRun=!!res.run; isMan=!!res.man;
     const br=document.getElementById('btnRun');
     br.textContent=isRun?'STOP':'START';
     br.className='btn-run'+(isRun?' stop':'');
     document.getElementById('msgBar').textContent=res.msg||'OK';
-    showToast('✓ '+res.msg);
+    showToast(res.msg||'OK',res.ok);
     if(res.rev && res.rev!==curRev) loadConfig();
   }catch(e){
-    showToast('✕ Gagal kirim perintah!',false);
-  }finally{busyReq=false;}
+    showToast('Gagal mengirim perintah.',false);
+  }finally{commandRequest=null; motionPending=false; busyReq=false;}
 }
 
 async function prof(act,slot){
@@ -470,14 +497,79 @@ async function prof(act,slot){
   finally{busyReq=false;}
 }
 
-function toggleMan(){ cmd(isMan?'man_off':'man_on'); }
-function sendMan(a){ if(isMan) fetch('/manual?a='+a,{method:'POST',cache:'no-store'}).catch(()=>{}); }
+async function sendManual(){
+  if(manualBusy || !manualWanted) return;
+  manualBusy=true;
+  const action=manualWanted;
+  manualSent=action;
+  try{
+    const response=await fetch('/manual?a='+action,{method:'POST',cache:'no-store',keepalive:true,signal:AbortSignal.timeout(800)});
+    if(!response.ok && manualWanted===action){
+      if(activePad) releasePad();
+      showToast('Kendali manual gagal. Cek status robot.',false);
+    }
+  }catch(e){
+    if(action==='stop') showToast('Perintah STOP gagal dikirim.',false);
+  }finally{
+    manualBusy=false;
+    if((action==='stop' || action==='release') && manualWanted===action) manualWanted=null;
+    if(manualWanted && manualWanted!==manualSent) sendManual();
+  }
+}
+
+function releasePad(){
+  if(!activePad) return;
+  activePad.classList.remove('on');
+  activePad=null;
+  manualWanted='release';
+  sendManual();
+}
+
+function stopManual(){
+  const version=++commandVersion;
+  const outstanding=commandRequest;
+  if(activePad) activePad.classList.remove('on');
+  activePad=null;
+  manualWanted='stop';
+  sendManual();
+  if(outstanding) outstanding.catch(()=>{}).then(()=>{
+    if(commandVersion!==version) return;
+    manualWanted='stop';
+    sendManual();
+  });
+}
+
+setInterval(sendManual,180);
+window.addEventListener('blur',releasePad);
+document.addEventListener('visibilitychange',()=>{if(document.hidden) releasePad();});
 document.querySelectorAll('.gbtn').forEach(b=>{
-  const a=b.dataset.m;
-  const dn=e=>{e.preventDefault();b.classList.add('on');sendMan(a);clearInterval(manTmr);if(a!=='stop')manTmr=setInterval(()=>sendMan(a),280);};
-  const up=e=>{e.preventDefault();b.classList.remove('on');clearInterval(manTmr);sendMan('stop');};
-  b.addEventListener('pointerdown',dn); b.addEventListener('pointerup',up);
-  b.addEventListener('pointercancel',up); b.addEventListener('pointerleave',up);
+  const action=b.dataset.m;
+  if(action==='stop'){
+    b.addEventListener('click',stopManual);
+    return;
+  }
+  const begin=()=>{
+    if(activePad || manualWanted==='stop') return;
+    activePad=b;
+    b.classList.add('on');
+    manualWanted=action;
+    sendManual();
+  };
+  b.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary || e.button!==0) return;
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    begin();
+  });
+  ['pointerup','pointercancel','lostpointercapture','blur'].forEach(event=>{
+    b.addEventListener(event,()=>{if(activePad===b) releasePad();});
+  });
+  b.addEventListener('keydown',e=>{
+    if(e.key===' ' || e.key==='Enter'){e.preventDefault();if(!e.repeat) begin();}
+  });
+  b.addEventListener('keyup',e=>{
+    if((e.key===' ' || e.key==='Enter') && activePad===b){e.preventDefault();releasePad();}
+  });
 });
 
 tab(1); loadConfig(); pollLoop();

@@ -7,5 +7,9 @@
 void pindahState(StateMisi next, unsigned long now);
 void resetMisiPenuh();
 void jalankanMisi(unsigned long now);
+void mulaiManual(int kiri, int kanan, unsigned long now);
+void akhiriManual(unsigned long now);
+bool jalankanManual(unsigned long now);
+void hentikanRobot(unsigned long now);
 
 #endif

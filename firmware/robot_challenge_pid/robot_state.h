@@ -142,9 +142,6 @@ extern unsigned long tDbg;
 extern uint32_t configRev;
 extern char lastLogMsg[96];
 
-extern int  manPWM_L, manPWM_R;
-extern unsigned long tManualCmd;
-
 void setLastMsg(const char* fmt, ...);
 void bumpConfigRev();
 

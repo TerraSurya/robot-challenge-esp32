@@ -39,6 +39,7 @@ void pindahState(StateMisi next, unsigned long now) {
 }
 
 void resetMisiPenuh() {
+  if (modeManual) hentikanRobot(millis());
   hitCount          = 0;
   obstaclePassCount = 0;
   hitDepan          = 0;
@@ -47,6 +48,51 @@ void resetMisiPenuh() {
   tKebalHindar      = millis() + 800;
   statusLabelUI     = "LURUS STABIL";
   pindahState(ST_IKUTI_GARIS, millis());
+}
+
+static int manPWM_L, manPWM_R;
+static unsigned long tManualMulai, tManualCmd;
+
+void mulaiManual(int kiri, int kanan, unsigned long now) {
+  if (!modeManual) tManualMulai = now;
+  modeManual = true;
+  manPWM_L = kiri;
+  manPWM_R = kanan;
+  tManualCmd = now;
+}
+
+void akhiriManual(unsigned long now) {
+  if (!modeManual) return;
+  modeManual = false;
+  if (!robotAktif) {
+    stopR();
+    return;
+  }
+  lepasMotorManual();
+
+  // Waktu yang dipakai manual tidak dihitung sebagai waktu gerak misi.
+  const unsigned long jeda = now - tManualMulai;
+  tStateMulai += jeda;
+  if (stateMisi == ST_GANJIL_MUNDUR && cabangGanjilKetemu) tCabangKetemu += jeda;
+  if (stateMisi == ST_AVOID_RETURN_DIAG && diagKoreksiAktif) tDiagKoreksiMulai += jeda;
+  if (stateMisi == ST_IKUTI_GARIS) {
+    resetPD();
+    putihSejak = hitamPenuhSejak = finishPutihSejak = 0;
+    hitDepan = 0;
+  }
+}
+
+bool jalankanManual(unsigned long now) {
+  if (modeManual && now - tManualCmd >= MANUAL_DEADMAN_MS) akhiriManual(now);
+  if (!modeManual) return false;
+  setMotor(manPWM_L, manPWM_R);
+  return true;
+}
+
+void hentikanRobot(unsigned long) {
+  modeManual = false;
+  robotAktif = false;
+  stopR();
 }
 
 void jalankanMisi(unsigned long now) {
