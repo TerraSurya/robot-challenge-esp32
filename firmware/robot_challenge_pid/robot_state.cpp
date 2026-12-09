@@ -46,6 +46,9 @@ int   durasiBelokWall  = DURASI_BELOK_WALL_DEF;
 int8_t arahHindar      = -1;
 int   avoidOutMs       = AVOID_OUT_MS_DEF;
 int   avoidPassMs      = AVOID_PASS_MS_DEF;
+int sudutKeluarWall = WALL_KELUAR_DEG_DEF;
+int sudutSejajarWall = WALL_SEJAJAR_DEG_DEF;
+int sudutKembaliWall = WALL_KEMBALI_DEG_DEF;
 
 // ---------- Variabel Misi Challenge ----------
 int   pushKotakMs       = PUSH_KOTAK_MS_DEF;

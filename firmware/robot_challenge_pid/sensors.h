@@ -2,6 +2,11 @@
 #define SENSORS_H
 
 #include <Arduino.h>
+#include "config.h"
+
+inline bool semuaSensorHitam(const float g[3]) {
+  return g[0] > GELAP_PENUH && g[1] > GELAP_PENUH && g[2] > GELAP_PENUH;
+}
 
 void initSensors();
 

@@ -23,7 +23,8 @@ enum StateMisi {
   ST_AVOID_REJOIN_LINE   = 12, // Obstacle 30cm: Luruskan bodi ke garis hitam + rem
   ST_FINISH_STOP         = 13, // Berhenti tepat di titik Finish
   ST_TES_LURUS           = 14, // Tes jalan lurus 2 detik untuk setel BALANS
-  ST_KALIBRASI           = 15  // Kalibrasi non-blocking 6 detik
+  ST_KALIBRASI           = 15, // Kalibrasi non-blocking 6 detik
+  ST_UJI_TUNING          = 16
 };
 
 enum ZonaGaris : int8_t {
@@ -79,6 +80,7 @@ extern int   durasiBelokWall;
 extern int8_t arahHindar;
 extern int   avoidOutMs;
 extern int   avoidPassMs;
+extern int   sudutKeluarWall, sudutSejajarWall, sudutKembaliWall;
 
 extern int   pushKotakMs;
 extern int   mundurGanjilMs;

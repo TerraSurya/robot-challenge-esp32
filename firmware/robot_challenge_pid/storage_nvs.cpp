@@ -50,6 +50,9 @@ void simpanSemuaKeFlash() {
   prefs.putInt("tbw", durasiBelokWall);
   prefs.putInt("tout", avoidOutMs);
   prefs.putInt("tpas", avoidPassMs);
+  prefs.putInt("angout", sudutKeluarWall);
+  prefs.putInt("angpar", sudutSejajarWall);
+  prefs.putInt("angret", sudutKembaliWall);
 
   prefs.putInt("tpush", pushKotakMs);
   prefs.putInt("tmund", mundurGanjilMs);
@@ -114,7 +117,7 @@ void muatSemuaDariFlash() {
   POWER_CARI        = prefs.getFloat("pc", 0.22f);
   MS_DER_KANAN      = prefs.getFloat("mdk", 4.44f);
 
-  wallSpeed         = prefs.getInt("wspd", WALL_SPEED_DEF);
+  wallSpeed         = constrain(prefs.getInt("wspd", WALL_SPEED_DEF), PWM_MIN_GERAK + 4, 160);
   KpWall            = prefs.getFloat("kpw", KP_WALL_DEF);
   KdWall            = prefs.getFloat("kdw", KD_WALL_DEF);
   setpointWall      = prefs.getFloat("spw", SETPOINT_WALL_DEF);
@@ -122,6 +125,9 @@ void muatSemuaDariFlash() {
   durasiBelokWall   = prefs.getInt("tbw", DURASI_BELOK_WALL_DEF);
   avoidOutMs        = prefs.getInt("tout", AVOID_OUT_MS_DEF);
   avoidPassMs       = prefs.getInt("tpas", AVOID_PASS_MS_DEF);
+  sudutKeluarWall = constrain(prefs.getInt("angout", WALL_KELUAR_DEG_DEF), 15, 120);
+  sudutSejajarWall = constrain(prefs.getInt("angpar", WALL_SEJAJAR_DEG_DEF), 15, 120);
+  sudutKembaliWall = constrain(prefs.getInt("angret", WALL_KEMBALI_DEG_DEF), 15, 120);
 
   pushKotakMs       = prefs.getInt("tpush", PUSH_KOTAK_MS_DEF);
   mundurGanjilMs    = prefs.getInt("tmund", MUNDUR_GANJIL_MS_DEF);
@@ -158,6 +164,9 @@ void resetKeDefaultV41() {
   durasiBelokWall   = DURASI_BELOK_WALL_DEF;
   avoidOutMs        = AVOID_OUT_MS_DEF;
   avoidPassMs       = AVOID_PASS_MS_DEF;
+  sudutKeluarWall = WALL_KELUAR_DEG_DEF;
+  sudutSejajarWall = WALL_SEJAJAR_DEG_DEF;
+  sudutKembaliWall = WALL_KEMBALI_DEG_DEF;
 
   pushKotakMs       = PUSH_KOTAK_MS_DEF;
   mundurGanjilMs    = MUNDUR_GANJIL_MS_DEF;
@@ -189,6 +198,9 @@ void simpanProfil(char slot) {
   p.putInt("wspd", wallSpeed); p.putFloat("kpw", KpWall); p.putFloat("kdw", KdWall);
   p.putFloat("spw", setpointWall); p.putFloat("bdp", batasDepanWall);
   p.putInt("tout", avoidOutMs); p.putInt("tpas", avoidPassMs);
+  p.putInt("angout", sudutKeluarWall);
+  p.putInt("angpar", sudutSejajarWall);
+  p.putInt("angret", sudutKembaliWall);
   p.putInt("tpush", pushKotakMs); p.putInt("tmund", mundurGanjilMs); p.putFloat("mdk", MS_DER_KANAN);
   p.putBool("bcab", belokCabangGanjil); p.putBool("sfin", stopDiFinish);
   p.end();
@@ -214,13 +226,16 @@ void muatProfil(char slot) {
   LUAR_TIKUN        = p.getFloat("lu", LUAR_TIKUN);
   DALAM_TIKUN       = p.getFloat("dl", DALAM_TIKUN);
   REM_MS            = p.getInt("rm", REM_MS);
-  wallSpeed         = p.getInt("wspd", wallSpeed);
+  wallSpeed         = constrain(p.getInt("wspd", wallSpeed), PWM_MIN_GERAK + 4, 160);
   KpWall            = p.getFloat("kpw", KpWall);
   KdWall            = p.getFloat("kdw", KdWall);
   setpointWall      = p.getFloat("spw", setpointWall);
   batasDepanWall    = p.getFloat("bdp", batasDepanWall);
   avoidOutMs        = p.getInt("tout", avoidOutMs);
   avoidPassMs       = p.getInt("tpas", avoidPassMs);
+  sudutKeluarWall = constrain(p.getInt("angout", WALL_KELUAR_DEG_DEF), 15, 120);
+  sudutSejajarWall = constrain(p.getInt("angpar", WALL_SEJAJAR_DEG_DEF), 15, 120);
+  sudutKembaliWall = constrain(p.getInt("angret", WALL_KEMBALI_DEG_DEF), 15, 120);
   pushKotakMs       = p.getInt("tpush", pushKotakMs);
   mundurGanjilMs    = p.getInt("tmund", mundurGanjilMs);
   MS_DER_KANAN      = p.getFloat("mdk", MS_DER_KANAN);

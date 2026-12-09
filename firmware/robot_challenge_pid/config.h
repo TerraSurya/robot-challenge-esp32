@@ -136,6 +136,10 @@
 #define WIFI_AP_CHANNEL       6
 #define WIFI_HOSTNAME         "robot"
 #define WIFI_TIMEOUT_MS       3000
+#define WALL_KELUAR_DEG_DEF  72
+#define WALL_SEJAJAR_DEG_DEF 75
+#define WALL_KEMBALI_DEG_DEF 48
+
 #define MANUAL_DEADMAN_MS     1200
 
 // ---------- Namespace NVS Flash ----------

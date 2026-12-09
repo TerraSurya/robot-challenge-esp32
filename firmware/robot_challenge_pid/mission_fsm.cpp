@@ -5,6 +5,7 @@
 #include "line_follower.h"
 #include "wall_follower.h"
 #include "storage_nvs.h"
+#include "tuning_test.h"
 
 static bool          p180KeluarGaris   = false;
 static bool          diagKoreksiAktif  = false;
@@ -39,7 +40,7 @@ void pindahState(StateMisi next, unsigned long now) {
 }
 
 void resetMisiPenuh() {
-  if (modeManual) hentikanRobot(millis());
+  if (modeManual || stateMisi == ST_UJI_TUNING) hentikanRobot(millis());
   hitCount          = 0;
   obstaclePassCount = 0;
   hitDepan          = 0;
@@ -89,10 +90,11 @@ bool jalankanManual(unsigned long now) {
   return true;
 }
 
-void hentikanRobot(unsigned long) {
+void hentikanRobot(unsigned long now) {
   modeManual = false;
   robotAktif = false;
   stopR();
+  if (stateMisi == ST_UJI_TUNING) pindahState(ST_IKUTI_GARIS, now);
 }
 
 void jalankanMisi(unsigned long now) {
@@ -267,8 +269,9 @@ void jalankanMisi(unsigned long now) {
 
       putarTempat(arahKeluar);
 
-      bool cukupSudut = (elapsed >= msSudut(72.0f, arahKeluar)) && (distDepan > batasDepanWall + 10.0f);
-      if (cukupSudut || elapsed >= 780) {
+      const unsigned long durasiSudut = msSudut(sudutKeluarWall, arahKeluar);
+      const bool cukupSudut = elapsed >= durasiSudut && distDepan > batasDepanWall + 10.0f;
+      if (cukupSudut || elapsed >= max(780UL, durasiSudut)) {
         remR();
         delay(50);
         pindahState(ST_AVOID_OUT_STRAIGHT, millis());
@@ -304,7 +307,7 @@ void jalankanMisi(unsigned long now) {
       statusLabelUI  = "SEJAJAR WALL 30CM";
       putarTempat(arahMasuk);
 
-      if (elapsed >= msSudut(75.0f, arahMasuk)) {
+      if (elapsed >= msSudut(sudutSejajarWall, arahMasuk)) {
         remR();
         delay(45);
         pindahState(ST_AVOID_PASS_PARALLEL, millis());
@@ -349,7 +352,7 @@ void jalankanMisi(unsigned long now) {
 
       if (diagKoreksiAktif) {
         unsigned long tKor        = now - tDiagKoreksiMulai;
-        unsigned long tPutarBalik = msSudut(48.0f, arahKeluar);
+        unsigned long tPutarBalik = msSudut(sudutKembaliWall, arahKeluar);
         if (tKor < tPutarBalik) {
           putarTempat(arahKeluar);
         } else if (tKor < tPutarBalik + 400) {
@@ -368,7 +371,7 @@ void jalankanMisi(unsigned long now) {
         break;
       }
 
-      if (elapsed < msSudut(48.0f, arahMasuk)) {
+      if (elapsed < msSudut(sudutKembaliWall, arahMasuk)) {
         putarTempat(arahMasuk);
         break;
       }
@@ -439,6 +442,10 @@ void jalankanMisi(unsigned long now) {
       subStatusGaris = "FINSH";
       statusLabelUI  = "FINISH SELESAI";
       stopR();
+      break;
+
+    case ST_UJI_TUNING:
+      jalankanUjiTuning(now);
       break;
 
     case ST_TES_LURUS: {
