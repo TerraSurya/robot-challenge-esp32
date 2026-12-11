@@ -1,5 +1,6 @@
 #include "storage_nvs.h"
 #include <Preferences.h>
+#include <cmath>
 #include "config.h"
 #include "robot_state.h"
 #include "motor_driver.h"
@@ -10,7 +11,8 @@ static Preferences prefs;
 static const char* profNS(char slot) {
   if (slot == 'B' || slot == 'b') return NVS_PROF_B;
   if (slot == 'C' || slot == 'c') return NVS_PROF_C;
-  return NVS_PROF_A;
+  if (slot == 'A' || slot == 'a') return NVS_PROF_A;
+  return nullptr;
 }
 
 void initStorageNVS() {
@@ -180,78 +182,167 @@ void resetKeDefaultV41() {
   setLastMsg("Semua parameter dikembalikan ke standar stabil v41/v42!");
 }
 
-bool profilAda(char slot) {
-  Preferences p;
-  p.begin(profNS(slot), true);
-  bool ada = p.isKey("pw");
-  p.end();
-  return ada;
-}
+namespace {
+constexpr char KUNCI_PROFIL[] = "profil_v1";
+constexpr uint32_t VERSI_PROFIL = 1;
 
-void simpanProfil(char slot) {
-  Preferences p;
-  p.begin(profNS(slot), false);
-  p.putFloat("pw", POWER_GARIS); p.putFloat("bal", BALANS); p.putFloat("mkf", MIN_KANAN_FAKTOR);
-  p.putFloat("kp", Kp); p.putFloat("kd", Kd); p.putFloat("kt", KT);
-  p.putBool("mt", MODE_TENGAH); p.putBool("lr", LURUS_RATA);
-  p.putFloat("lu", LUAR_TIKUN); p.putFloat("dl", DALAM_TIKUN); p.putInt("rm", REM_MS);
-  p.putInt("wspd", wallSpeed); p.putFloat("kpw", KpWall); p.putFloat("kdw", KdWall);
-  p.putFloat("spw", setpointWall); p.putFloat("bdp", batasDepanWall);
-  p.putInt("tout", avoidOutMs); p.putInt("tpas", avoidPassMs);
-  p.putInt("angout", sudutKeluarWall);
-  p.putInt("angpar", sudutSejajarWall);
-  p.putInt("angret", sudutKembaliWall);
-  p.putInt("tpush", pushKotakMs); p.putInt("tmund", mundurGanjilMs); p.putFloat("mdk", MS_DER_KANAN);
-  p.putBool("bcab", belokCabangGanjil); p.putBool("sfin", stopDiFinish);
-  p.end();
-  setLastMsg("Profil %c disimpan ke Flash!", slot);
-}
+template <typename T>
+struct SetelanProfil {
+  const char* key;
+  T& nilai;
+};
 
-void muatProfil(char slot) {
-  Preferences p;
-  p.begin(profNS(slot), true);
-  if (!p.isKey("pw")) {
-    p.end();
-    setLastMsg("Profil %c masih kosong.", slot);
-    return;
+// Urutan ini menentukan format profil v1 di flash.
+const SetelanProfil<float> pecahan[] = {
+  {"pw", POWER_GARIS}, {"bal", BALANS}, {"mkf", MIN_KANAN_FAKTOR},
+  {"kp", Kp}, {"kd", Kd}, {"kt", KT}, {"lu", LUAR_TIKUN}, {"dl", DALAM_TIKUN},
+  {"kpw", KpWall}, {"kdw", KdWall}, {"spw", setpointWall}, {"bdp", batasDepanWall},
+  {"mdk", MS_DER_KANAN}
+};
+const SetelanProfil<int> bulat[] = {
+  {"rm", REM_MS}, {"wspd", wallSpeed}, {"tout", avoidOutMs}, {"tpas", avoidPassMs},
+  {"tpush", pushKotakMs}, {"tmund", mundurGanjilMs}
+};
+const SetelanProfil<int> sudut[] = {
+  {"angout", sudutKeluarWall}, {"angpar", sudutSejajarWall}, {"angret", sudutKembaliWall}
+};
+const SetelanProfil<bool> pilihan[] = {
+  {"mt", MODE_TENGAH}, {"lr", LURUS_RATA}, {"bcab", belokCabangGanjil}, {"sfin", stopDiFinish}
+};
+constexpr int sudutDefault[] = {WALL_KELUAR_DEG_DEF, WALL_SEJAJAR_DEG_DEF, WALL_KEMBALI_DEG_DEF};
+
+template <typename T, size_t N>
+constexpr size_t jumlah(const T (&)[N]) { return N; }
+
+struct DataProfil {
+  uint32_t versi;
+  float pecahan[jumlah(::pecahan)];
+  int32_t bulat[jumlah(::bulat)];
+  int32_t sudut[jumlah(::sudut)];
+  uint32_t pilihan;
+};
+
+bool dataProfilValid(const DataProfil& data) {
+  if (data.versi != VERSI_PROFIL || (data.pilihan >> jumlah(pilihan)) != 0) return false;
+  for (float nilai : data.pecahan) {
+    if (!std::isfinite(nilai)) return false;
   }
-  POWER_GARIS       = p.getFloat("pw", POWER_GARIS);
-  BALANS            = p.getFloat("bal", BALANS);
-  MIN_KANAN_FAKTOR  = p.getFloat("mkf", MIN_KANAN_FAKTOR);
-  Kp                = p.getFloat("kp", Kp);
-  Kd                = p.getFloat("kd", Kd);
-  KT                = p.getFloat("kt", KT);
-  MODE_TENGAH       = p.getBool("mt", MODE_TENGAH);
-  LURUS_RATA        = p.getBool("lr", LURUS_RATA);
-  LUAR_TIKUN        = p.getFloat("lu", LUAR_TIKUN);
-  DALAM_TIKUN       = p.getFloat("dl", DALAM_TIKUN);
-  REM_MS            = p.getInt("rm", REM_MS);
-  wallSpeed         = constrain(p.getInt("wspd", wallSpeed), PWM_MIN_GERAK + 4, 160);
-  KpWall            = p.getFloat("kpw", KpWall);
-  KdWall            = p.getFloat("kdw", KdWall);
-  setpointWall      = p.getFloat("spw", setpointWall);
-  batasDepanWall    = p.getFloat("bdp", batasDepanWall);
-  avoidOutMs        = p.getInt("tout", avoidOutMs);
-  avoidPassMs       = p.getInt("tpas", avoidPassMs);
-  sudutKeluarWall = constrain(p.getInt("angout", WALL_KELUAR_DEG_DEF), 15, 120);
-  sudutSejajarWall = constrain(p.getInt("angpar", WALL_SEJAJAR_DEG_DEF), 15, 120);
-  sudutKembaliWall = constrain(p.getInt("angret", WALL_KEMBALI_DEG_DEF), 15, 120);
-  pushKotakMs       = p.getInt("tpush", pushKotakMs);
-  mundurGanjilMs    = p.getInt("tmund", mundurGanjilMs);
-  MS_DER_KANAN      = p.getFloat("mdk", MS_DER_KANAN);
-  belokCabangGanjil = p.getBool("bcab", belokCabangGanjil);
-  stopDiFinish      = p.getBool("sfin", stopDiFinish);
-  p.end();
+  for (int32_t nilai : data.bulat) {
+    if (nilai == INT32_MIN) return false;
+  }
+  for (int32_t nilai : data.sudut) {
+    if (nilai == INT32_MIN) return false;
+  }
+  return true;
+}
 
+bool bacaProfilLama(Preferences& p, DataProfil& data) {
+  data.versi = VERSI_PROFIL;
+  for (size_t i = 0; i < jumlah(pecahan); ++i) {
+    data.pecahan[i] = p.getFloat(pecahan[i].key, NAN);
+  }
+  for (size_t i = 0; i < jumlah(bulat); ++i) {
+    data.bulat[i] = p.getInt(bulat[i].key, INT32_MIN);
+  }
+  for (size_t i = 0; i < jumlah(sudut); ++i) {
+    data.sudut[i] = p.isKey(sudut[i].key) ? p.getInt(sudut[i].key, INT32_MIN) : sudutDefault[i];
+  }
+  for (size_t i = 0; i < jumlah(pilihan); ++i) {
+    const uint8_t nilai = p.getUChar(pilihan[i].key, 0xff);
+    if (nilai > 1) return false;
+    data.pilihan |= uint32_t(nilai) << i;
+  }
+  return dataProfilValid(data);
+}
+
+template <typename T, size_t N>
+bool adaKunciProfil(Preferences& p, const SetelanProfil<T> (&setelan)[N]) {
+  for (const auto& item : setelan) {
+    if (p.isKey(item.key)) return true;
+  }
+  return false;
+}
+
+StatusProfil bacaProfil(char slot, DataProfil& data) {
+  const char* ns = profNS(slot);
+  Preferences p;
+  if (!ns || !p.begin(ns, true)) return StatusProfil::Kosong;
+  StatusProfil status = StatusProfil::Kosong;
+  if (p.isKey(KUNCI_PROFIL)) {
+    const bool valid = p.getBytes(KUNCI_PROFIL, &data, sizeof(data)) == sizeof(data) &&
+                       dataProfilValid(data);
+    status = valid ? StatusProfil::Tersimpan : StatusProfil::Rusak;
+  } else if (adaKunciProfil(p, pecahan) || adaKunciProfil(p, bulat) ||
+             adaKunciProfil(p, sudut) || adaKunciProfil(p, pilihan)) {
+    status = bacaProfilLama(p, data) ? StatusProfil::Tersimpan : StatusProfil::Rusak;
+  }
+  p.end();
+  return status;
+}
+}
+
+StatusProfil statusProfil(char slot) {
+  DataProfil data{};
+  return bacaProfil(slot, data);
+}
+
+bool simpanProfil(char slot) {
+  const char* ns = profNS(slot);
+  Preferences p;
+  if (!ns || !p.begin(ns, false)) {
+    setLastMsg(ns ? "Penyimpanan profil %c tidak bisa dibuka." : "Slot profil tidak valid.", slot);
+    return false;
+  }
+
+  DataProfil data{};
+  data.versi = VERSI_PROFIL;
+  for (size_t i = 0; i < jumlah(pecahan); ++i) data.pecahan[i] = pecahan[i].nilai;
+  for (size_t i = 0; i < jumlah(bulat); ++i) data.bulat[i] = bulat[i].nilai;
+  for (size_t i = 0; i < jumlah(sudut); ++i) data.sudut[i] = sudut[i].nilai;
+  for (size_t i = 0; i < jumlah(pilihan); ++i) data.pilihan |= uint32_t(pilihan[i].nilai) << i;
+
+  const bool ok = dataProfilValid(data) &&
+                  p.putBytes(KUNCI_PROFIL, &data, sizeof(data)) == sizeof(data);
+  p.end();
+  if (ok) bumpConfigRev();
+  setLastMsg(ok ? "Profil %c disimpan ke Flash!" : "Gagal menyimpan profil %c. Periksa ruang Flash.", slot);
+  return ok;
+}
+
+bool muatProfil(char slot) {
+  if (!profNS(slot)) {
+    setLastMsg("Slot profil tidak valid.");
+    return false;
+  }
+  DataProfil data{};
+  const StatusProfil status = bacaProfil(slot, data);
+  if (status != StatusProfil::Tersimpan) {
+    setLastMsg(status == StatusProfil::Rusak ? "Profil %c rusak. Simpan ulang setelan ke slot ini."
+                                            : "Profil %c belum tersimpan.", slot);
+    return false;
+  }
+
+  for (size_t i = 0; i < jumlah(pecahan); ++i) pecahan[i].nilai = data.pecahan[i];
+  for (size_t i = 0; i < jumlah(bulat); ++i) bulat[i].nilai = data.bulat[i];
+  for (size_t i = 0; i < jumlah(sudut); ++i) sudut[i].nilai = constrain(data.sudut[i], 15, 120);
+  for (size_t i = 0; i < jumlah(pilihan); ++i) pilihan[i].nilai = (data.pilihan & (1U << i)) != 0;
+  wallSpeed = constrain(wallSpeed, PWM_MIN_GERAK + 4, 160);
   hitungTrim();
   bumpConfigRev();
-  setLastMsg("Profil %c dimuat ke RAM!", slot);
+  setLastMsg("Profil %c dimuat ke setelan aktif.", slot);
+  return true;
 }
 
-void hapusProfil(char slot) {
+bool hapusProfil(char slot) {
+  const char* ns = profNS(slot);
   Preferences p;
-  p.begin(profNS(slot), false);
-  p.clear();
+  if (!ns || !p.begin(ns, false)) {
+    setLastMsg(ns ? "Penyimpanan profil %c tidak bisa dibuka." : "Slot profil tidak valid.", slot);
+    return false;
+  }
+  const bool ok = p.clear();
   p.end();
-  setLastMsg("Profil %c dihapus.", slot);
+  if (ok) bumpConfigRev();
+  setLastMsg(ok ? "Profil %c dihapus." : "Gagal menghapus profil %c.", slot);
+  return ok;
 }

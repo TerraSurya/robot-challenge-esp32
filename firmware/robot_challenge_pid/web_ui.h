@@ -322,7 +322,7 @@ let isRun=false, isMan=false, curRev=0, busyReq=false, pollTmr=null, slTmr=null,
 let manualWanted=null, manualSent=null, manualBusy=false, activePad=null;
 let commandVersion=0, commandRequest=null, motionPending=false;
 const pendingSettings=new Map();
-let settingsRequest=null;
+let settingsRequest=null, configRequestVersion=0;
 const GUIDES={
   1:[
     '<b>Wajib sebelum jalan:</b> Tekan <b>① Kalibrasi Garis (6d)</b> dan geser sensor di atas garis hitam & putih agar bar Putih=0% dan Hitam=&gt;80%.',
@@ -410,8 +410,10 @@ function applyStatus(d){
 }
 
 async function loadConfig(){
+  const version=++configRequestVersion;
   try{
     const c=await fetchJSON('/config',{},2000,1);
+    if(version!==configRequestVersion || pendingSettings.size || settingsRequest) return;
     curRev=c.rev;
     ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','wspd','angout','angpar','angret','tpush','tmund','mdk'].forEach(k=>{
       if(c[k]!==undefined){
@@ -423,10 +425,10 @@ async function loadConfig(){
     if(c.prof){
       document.getElementById('profList').innerHTML=['A','B','C'].map((s,idx)=>`
         <div class="row" style="background:var(--bg);border:1px solid var(--bd);padding:8px 10px;border-radius:8px">
-          <div><b>Profil ${s}</b> <span class="sub">${c.prof[idx]?'✅ Tersimpan':'⬜ Kosong'}</span></div>
+          <div><b>Profil ${s}</b> <span class="sub">${['Kosong','Tersimpan','Rusak'][c.prof[idx]]}</span></div>
           <div style="display:flex;gap:5px">
             <button class="btn" style="padding:5px 8px" onclick="prof('save','${s}')">Simpan</button>
-            <button class="btn pri" style="padding:5px 8px" ${c.prof[idx]?'':'disabled'} onclick="prof('load','${s}')">Muat</button>
+            <button class="btn pri" style="padding:5px 8px" ${c.prof[idx]===1?'':'disabled'} onclick="prof('load','${s}')">Muat</button>
             <button class="btn no" style="padding:5px 8px" ${c.prof[idx]?'':'disabled'} onclick="prof('clear','${s}')">Hapus</button>
           </div>
         </div>`).join('');
@@ -516,12 +518,17 @@ async function cmd(c){
 }
 
 async function prof(act,slot){
+  if(busyReq) return;
   busyReq=true;
+  ++configRequestVersion;
   try{
-    const res=await fetchJSON('/profile?a='+act+'&s='+slot,{method:'POST'},2000,1);
-    showToast('✓ '+res.msg);
-    curRev=0; loadConfig();
-  }catch(e){showToast('✕ Gagal akses profil!',false);}
+    await flushSettings();
+    const res=await fetchJSON('/profile?a='+act+'&s='+slot,{method:'POST'},2000);
+    document.getElementById('msgBar').textContent=res.msg;
+    showToast(res.msg,res.ok);
+    curRev=0;
+    await loadConfig();
+  }catch(e){showToast('Gagal mengakses profil atau mengirim setelan.',false);}
   finally{busyReq=false;}
 }
 
