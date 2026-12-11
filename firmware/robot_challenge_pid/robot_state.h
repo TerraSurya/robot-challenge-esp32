@@ -20,7 +20,8 @@ enum StateMisi {
   ST_AVOID_REJOIN_LINE   = 12, // Obstacle 30cm: Luruskan bodi ke garis hitam + rem
   ST_FINISH_STOP         = 13, // Berhenti tepat di titik Finish
   ST_TES_LURUS           = 14, // Tes jalan lurus 2 detik untuk setel BALANS
-  ST_KALIBRASI           = 15  // Kalibrasi non-blocking 6 detik
+  ST_KALIBRASI           = 15, // Kalibrasi non-blocking 6 detik
+  ST_UJI_TUNING          = 16
 };
 
 enum ZonaGaris : int8_t {
@@ -142,9 +143,6 @@ extern bool debugOn;
 extern unsigned long tDbg;
 extern uint32_t configRev;
 extern char lastLogMsg[96];
-
-extern int  manPWM_L, manPWM_R;
-extern unsigned long tManualCmd;
 
 void setLastMsg(const char* fmt, ...);
 void bumpConfigRev();

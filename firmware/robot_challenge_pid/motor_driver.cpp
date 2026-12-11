@@ -78,7 +78,7 @@ static int olahAntiMacetRoda(int cmdSigned, float minP, int8_t &prevDir,
   }
 
   outMaju = (dir > 0);
-  if (now < deadUntil) {
+  if (deadUntil && (long)(deadUntil - now) > 0) {
     return 0;
   }
   if (now < kickUntil) {
@@ -112,7 +112,7 @@ float minPwmKiri()  { return (float)PWM_MIN_GERAK; }
 float minPwmKanan() { return PWM_MIN_GERAK * (TRIM_KANAN / TRIM_KIRI) * MIN_KANAN_FAKTOR; }
 
 void setMotor(int kiri, int kanan) {
-  if (!robotAktif) {
+  if (!robotAktif && !modeManual) {
     resetStateAntiMacet();
     pwmKiri(0); pwmKanan(0);
     lastPwmL = 0; lastPwmR = 0;
@@ -123,6 +123,8 @@ void setMotor(int kiri, int kanan) {
   int magL = olahAntiMacetRoda(kiri,  minPwmKiri(),  prevDirL, kickUntilL, deadUntilL, now, majuL);
   int magR = olahAntiMacetRoda(kanan, minPwmKanan(), prevDirR, kickUntilR, deadUntilR, now, majuR);
 
+  if (magL == 0) pwmKiri(0);
+  if (magR == 0) pwmKanan(0);
   kiriMaju(majuL);
   kananMaju(majuR);
   lastPwmL = majuL ? magL : -magL;
@@ -149,6 +151,15 @@ void stopR() {
   lastPwmR = 0;
   pwmWallL = 0.0f;
   pwmWallR = 0.0f;
+}
+
+void lepasMotorManual() {
+  // Matikan PWM tanpa menghapus arah terakhir agar deadtime tetap berlaku.
+  pwmKiri(0);
+  pwmKanan(0);
+  kickUntilL = kickUntilR = 0;
+  lastPwmL = lastPwmR = 0;
+  pwmWallL = pwmWallR = 0.0f;
 }
 
 void terapkan(float s, float power) {
@@ -236,12 +247,16 @@ void setMotorWallHalus(int targetKiri, int targetKanan, float maxStep) {
     else                 pwmWallR = max(adjR, pwmWallR - maxStep);
   }
 
-  prevDirL = +1;
-  prevDirR = +1;
+  const unsigned long now = millis();
+  if (prevDirL < 0) deadUntilL = now + REV_DEADTIME_MS;
+  if (prevDirR < 0) deadUntilR = now + REV_DEADTIME_MS;
+  prevDirL = prevDirR = +1;
+  lastPwmL = deadUntilL && (long)(deadUntilL - now) > 0 ? 0 : (int)pwmWallL;
+  lastPwmR = deadUntilR && (long)(deadUntilR - now) > 0 ? 0 : (int)pwmWallR;
+  if (lastPwmL == 0) pwmKiri(0);
+  if (lastPwmR == 0) pwmKanan(0);
   kiriMaju(true);
   kananMaju(true);
-  lastPwmL = (int)pwmWallL;
-  lastPwmR = (int)pwmWallR;
   pwmKiri(lastPwmL);
   pwmKanan(lastPwmR);
 }

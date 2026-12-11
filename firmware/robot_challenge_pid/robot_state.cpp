@@ -114,8 +114,6 @@ unsigned long tDbg  = 0;
 uint32_t configRev  = 1;
 char lastLogMsg[96] = "Siap (STOP)! Hybrid v44 aktif. Klik START untuk jalan.";
 
-int  manPWM_L = 0, manPWM_R = 0;
-unsigned long tManualCmd = 0;
 
 void setLastMsg(const char* fmt, ...) {
   va_list args;

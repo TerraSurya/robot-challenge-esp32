@@ -10,15 +10,17 @@
 #include "storage_nvs.h"
 #include "serial_cli.h"
 #include "web_ui.h"
+#include "tuning_test.h"
 
 static WebServer webServer(80);
 static bool isApMode = false;
 
-static void sendCmdAckJson() {
+static void sendCmdAckJson(bool ok = true) {
   char json[220];
   snprintf(json, sizeof(json),
-    "{\"ok\":true,\"run\":%s,\"man\":%s,\"rev\":%lu,\"msg\":\"%s\"}",
-    robotAktif ? "true" : "false",
+    "{\"ok\":%s,\"run\":%s,\"man\":%s,\"rev\":%lu,\"msg\":\"%s\"}",
+    ok ? "true" : "false",
+    (robotAktif || modeManual) ? "true" : "false",
     modeManual ? "true" : "false",
     (unsigned long)configRev,
     lastLogMsg
@@ -35,21 +37,25 @@ static void handleStatus() {
   int rssi = isApMode ? 0 : WiFi.RSSI();
   float extraSpeedCm = constrain((POWER_GARIS - 0.36f) * 15.0f, 0.0f, 6.0f);
   float batasEfektif = batasDepanWall + extraSpeedCm;
+  unsigned int hitam = 0;
+  for (int i = 0; i < 3; i++) {
+    if (gelapVal[i] > GELAP_PENUH) hitam |= 1U << i;
+  }
   char json[480];
   snprintf(json, sizeof(json),
     "{\"run\":%s,\"man\":%s,\"st\":\"%s\",\"sub\":\"%s\",\"zn\":%d,\"pos\":%.2f,"
     "\"hit\":%d,\"obs\":%d,\"pl\":%d,\"pr\":%d,"
-    "\"g\":[%d,%d,%d],\"m\":[%d,%d,%d],\"adc\":[%d,%d,%d],"
+    "\"g\":[%d,%d,%d],\"m\":[%d,%d,%d],\"adc\":[%d,%d,%d],\"black\":%u,"
     "\"ud\":%.1f,\"udr\":%.1f,\"uh\":%d,\"ub\":%.1f,\"uk\":%.1f,"
     "\"rssi\":%d,\"rev\":%lu,\"msg\":\"%s\"}",
-    robotAktif ? "true" : "false",
+    (robotAktif || modeManual) ? "true" : "false",
     modeManual ? "true" : "false",
     statusLabelUI, subStatusGaris, (int)zonaGaris, posGarisCm,
     hitCount, obstaclePassCount,
     lastPwmL, lastPwmR,
     (int)(gelapVal[0] * 100.0f), (int)(gelapVal[1] * 100.0f), (int)(gelapVal[2] * 100.0f),
     (int)(mentah[0] * 100.0f), (int)(mentah[1] * 100.0f), (int)(mentah[2] * 100.0f),
-    rawADC[0], rawADC[1], rawADC[2],
+    rawADC[0], rawADC[1], rawADC[2], hitam,
     distDepan, rawDistDepan, hitDepan, batasEfektif, distKiri,
     rssi, (unsigned long)configRev, lastLogMsg
   );
@@ -61,9 +67,9 @@ static void handleConfig() {
   float pwA = 0, kpA = 0, kdA = 0;
   float pwB = 0, kpB = 0, kdB = 0;
   float pwC = 0, kpC = 0, kdC = 0;
-  bool adaA = profilRingkasan('A', pwA, kpA, kdA);
-  bool adaB = profilRingkasan('B', pwB, kpB, kdB);
-  bool adaC = profilRingkasan('C', pwC, kpC, kdC);
+  const StatusProfil profilA = statusProfil('A', pwA, kpA, kdA);
+  const StatusProfil profilB = statusProfil('B', pwB, kpB, kdB);
+  const StatusProfil profilC = statusProfil('C', pwC, kpC, kdC);
 
   char json[840];
   snprintf(json, sizeof(json),
@@ -82,7 +88,7 @@ static void handleConfig() {
     pushKotakMs, mundurGanjilMs, MS_DER_KANAN,
     belokCabangGanjil ? 1 : 0, stopDiFinish ? 1 : 0,
     calW[0], calW[1], calW[2], calB[0], calB[1], calB[2],
-    adaA ? 1 : 0, adaB ? 1 : 0, adaC ? 1 : 0,
+    (int)profilA, (int)profilB, (int)profilC,
     pwA, kpA, kdA, pwB, kpB, kdB, pwC, kpC, kdC
   );
   webServer.send(200, "application/json", json);
@@ -110,7 +116,7 @@ static void handleSet() {
   else if (k == "ws2")   wallSudut2        = constrain(v, 30.0f, 135.0f);
   else if (k == "ws3")   wallSudut3        = constrain(v, 30.0f, 135.0f);
   else if (k == "spw")   setpointWall      = constrain(v, 7.0f, 22.0f);
-  else if (k == "wspd")  wallSpeed         = constrain((int)v, 45, 160);
+  else if (k == "wspd")  wallSpeed         = constrain((int)v, PWM_MIN_GERAK + 4, 160);
   else if (k == "kpw")   KpWall            = constrain(v, 0.10f, 4.00f);
   else if (k == "kdw")   KdWall            = constrain(v, 0.00f, 2.50f);
   else if (k == "tpush") pushKotakMs       = constrain((int)v, 0, 800);
@@ -124,27 +130,60 @@ static void handleSet() {
   sendCmdAckJson();
 }
 
+static void handleUjiTuning(const String& command, unsigned long now) {
+  static const struct {
+    const char* command;
+    UjiTuning uji;
+  } daftar[] = {
+    {"uji_mundur", UjiTuning::TigaSensorMundur}, {"uji_putar", UjiTuning::TigaSensorPutar},
+    {"uji_bdp", UjiTuning::WallJarak}, {"uji_tout", UjiTuning::WallBuka},
+    {"uji_tpas", UjiTuning::WallLewat}, {"uji_wspd", UjiTuning::WallKecepatan},
+    {"uji_ws1", UjiTuning::WallKeluar}, {"uji_ws2", UjiTuning::WallSejajar},
+    {"uji_ws3", UjiTuning::WallKembali}
+  };
+  for (const auto& item : daftar) {
+    if (command != item.command) continue;
+    const bool ok = mulaiUjiTuning(item.uji, webServer.arg("dir") == "r" ? 1 : -1, now);
+    if (!ok) setLastMsg(robotAktif || modeManual ? "Hentikan robot sebelum memulai uji."
+                                               : "Kalibrasi 3 sensor sebelum memulai uji.");
+    sendCmdAckJson(ok);
+    return;
+  }
+  webServer.send(400, "text/plain", "Uji tidak dikenal");
+}
+
 static void handleCmd() {
   String c = webServer.arg("c");
   unsigned long now = millis();
 
-  if (c == "toggle") {
-    if (!robotAktif && stateMisi == ST_FINISH_STOP) resetMisiPenuh();
-    robotAktif = !robotAktif;
-    if (!robotAktif) stopR();
-    else resetPD();
-    setLastMsg("Robot: %s", robotAktif ? "BERJALAN (RUN)" : "BERHENTI (STOP)");
+  if (c.startsWith("uji_")) {
+    handleUjiTuning(c, now);
+    return;
+  }
+  if (c == "stop" || (c == "toggle" && (robotAktif || modeManual))) {
+    hentikanRobot(now);
+    setLastMsg("Robot berhenti.");
+  } else if (c == "start" || c == "toggle") {
+    if (!robotAktif && !modeManual) {
+      if (stateMisi == ST_FINISH_STOP) resetMisiPenuh();
+      robotAktif = true;
+      resetPD();
+      setLastMsg("Robot berjalan (AUTO).");
+    }
   } else if (c == "cal") {
     mulaiKalibrasi6Detik(now);
   } else if (c == "teslurus") {
+    hentikanRobot(now);
     robotAktif = true;
     pindahState(ST_TES_LURUS, now);
     setLastMsg("Tes jalan lurus 2 detik...");
   } else if (c == "tes180") {
+    hentikanRobot(now);
     robotAktif = true;
     pindahState(ST_PUSH_KOTAK, now);
     setLastMsg("Tes Tanda Khusus: Maju %dms -> Mundur %dms -> Cari Pelan...", pushKotakMs, mundurGanjilMs);
   } else if (c == "tes_av_l") {
+    hentikanRobot(now);
     arahHindar = -1;
     avoidLineLeft = false;
     avoidCorners = 0;
@@ -153,6 +192,7 @@ static void handleCmd() {
     pindahState(ST_AVOID_TURN_OUT, now);
     setLastMsg("Tes Hindar KIRI (Luar Arena Start)...");
   } else if (c == "tes_av_r") {
+    hentikanRobot(now);
     arahHindar = +1;
     avoidLineLeft = false;
     avoidCorners = 0;
@@ -161,45 +201,56 @@ static void handleCmd() {
     pindahState(ST_AVOID_TURN_OUT, now);
     setLastMsg("Tes Hindar KANAN (Luar Arena Balik)...");
   } else if (c == "rmisi") {
-    stopR();
+    const bool lanjut = robotAktif && stateMisi != ST_UJI_TUNING;
+    hentikanRobot(now);
     resetMisiPenuh();
+    robotAktif = lanjut;
     setLastMsg("Misi diulang dari 0 (Kotak=0, Wall=0).");
   } else if (c == "save") {
     simpanSemuaKeFlash();
   } else if (c == "reset") {
     resetKeDefaultV41();
-  } else if (c == "man_on") {
-    modeManual = true; manPWM_L = manPWM_R = 0;
-    setLastMsg("Mode MANUAL aktif.");
-  } else if (c == "man_off") {
-    modeManual = false; stopR(); resetPD();
-    setLastMsg("Mode AUTO aktif.");
   }
   sendCmdAckJson();
 }
 
 static void handleProfile() {
-  String a = webServer.arg("a");
-  String s = webServer.arg("s");
-  char slot = (s.length() > 0) ? toupper(s.charAt(0)) : 'A';
-  if (slot != 'A' && slot != 'B' && slot != 'C') slot = 'A';
-  if      (a == "save")  simpanProfil(slot);
-  else if (a == "load")  muatProfil(slot);
-  else if (a == "clear") hapusProfil(slot);
-  sendCmdAckJson();
+  const String action = webServer.arg("a");
+  const String slotArg = webServer.arg("s");
+  const char slot = slotArg.length() == 1 ? slotArg.charAt(0) : '\0';
+  if (action == "save") sendCmdAckJson(simpanProfil(slot));
+  else if (action == "load") sendCmdAckJson(muatProfil(slot));
+  else if (action == "clear") sendCmdAckJson(hapusProfil(slot));
+  else {
+    setLastMsg("Perintah profil tidak valid.");
+    sendCmdAckJson(false);
+  }
 }
 
 static void handleManual() {
-  String a = webServer.arg("a");
-  tManualCmd = millis();
-  robotAktif = true;
-  int spd = (int)(SPEED_MAJU * POWER_GARIS);
-  int ptr = (int)(SPEED_MAJU * POWER_MANUVER);
-  if      (a == "fwd")   { manPWM_L =  spd; manPWM_R =  spd; }
-  else if (a == "rev")   { manPWM_L = -spd; manPWM_R = -spd; }
-  else if (a == "left")  { manPWM_L = -ptr; manPWM_R =  ptr; }
-  else if (a == "right") { manPWM_L =  ptr; manPWM_R = -ptr; }
-  else                   { manPWM_L = 0;    manPWM_R = 0; }
+  const String a = webServer.arg("a");
+  const unsigned long now = millis();
+  if (a == "release") {
+    akhiriManual(now);
+  } else if (a == "stop") {
+    hentikanRobot(now);
+    setLastMsg("Robot berhenti.");
+  } else if (robotAktif && (stateMisi == ST_KALIBRASI || stateMisi == ST_UJI_TUNING ||
+                            stateMisi == ST_TES_LURUS)) {
+    webServer.send(409, "text/plain", "Hentikan uji sebelum kendali manual");
+    return;
+  } else {
+    const int spd = (int)(SPEED_MAJU * POWER_GARIS);
+    const int ptr = (int)(SPEED_MAJU * POWER_MANUVER);
+    if      (a == "fwd")   mulaiManual( spd,  spd, now);
+    else if (a == "rev")   mulaiManual(-spd, -spd, now);
+    else if (a == "left")  mulaiManual(-ptr,  ptr, now);
+    else if (a == "right") mulaiManual( ptr, -ptr, now);
+    else {
+      webServer.send(400, "text/plain", "Arah tidak dikenal");
+      return;
+    }
+  }
   webServer.send(200, "text/plain", "OK");
 }
 

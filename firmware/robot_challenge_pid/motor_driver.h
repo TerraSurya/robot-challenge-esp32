@@ -11,6 +11,7 @@ float minPwmKanan();
 void setMotor(int kiri, int kanan);
 void remR();
 void stopR();
+void lepasMotorManual();
 
 void terapkan(float s, float power);
 void terapkan(float s);

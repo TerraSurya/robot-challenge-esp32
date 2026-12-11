@@ -8,6 +8,7 @@
 #include "storage_nvs.h"
 
 void mulaiKalibrasi6Detik(unsigned long now) {
+  hentikanRobot(now);
   for (int i = 0; i < 3; i++) {
     calMinTmp[i] = 4095;
     calMaxTmp[i] = 0;
@@ -47,8 +48,8 @@ void cekSerial() {
     unsigned long now = millis();
     if (c == ' ') {
       if (!robotAktif && stateMisi == ST_FINISH_STOP) resetMisiPenuh();
-      robotAktif = !robotAktif;
-      if (!robotAktif) stopR(); else resetPD();
+      if (robotAktif || modeManual) hentikanRobot(now);
+      else { robotAktif = true; resetPD(); }
       setLastMsg("Robot: %s", robotAktif ? "RUN" : "STOP");
     } else if (c == 'n' || c == 'N') {
       mulaiKalibrasi6Detik(now);
@@ -60,6 +61,7 @@ void cekSerial() {
       float d = bacaJarak(TRIG_DEPAN, ECHO_DEPAN, 8000UL);
       Serial.printf("ULTRASONIK | Depan: %.1f cm | Kiri: DISABLED/BYPASS (Trapesium US Depan)\n", d);
     } else if (c == 't' || c == 'T') {
+      hentikanRobot(now);
       robotAktif = true;
       pindahState(ST_TES_LURUS, now);
       setLastMsg("TES JALAN LURUS 2 detik (serong kanan->'q', serong kiri->'e').");
@@ -101,6 +103,7 @@ void cekSerial() {
       MIN_KANAN_FAKTOR = constrain(MIN_KANAN_FAKTOR + (c == '5' ? 0.05f : -0.05f), 0.50f, 1.50f); bumpConfigRev();
       setLastMsg("MIN_KANAN_FAKTOR = %.2f", MIN_KANAN_FAKTOR);
     } else if (c == 'u' || c == 'U') {
+      hentikanRobot(now);
       robotAktif = true;
       pindahState(ST_PUSH_KOTAK, now);
       setLastMsg("Tes Tanda Khusus: Maju %dms -> Mundur %dms -> Cari Pelan.", pushKotakMs, mundurGanjilMs);

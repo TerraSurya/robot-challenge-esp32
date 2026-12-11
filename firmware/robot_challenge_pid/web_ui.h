@@ -53,6 +53,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   .hide{display:none!important}
   .step{display:flex;align-items:center;gap:6px}
   .step button{width:30px;height:28px;border-radius:7px;border:1px solid var(--bd);background:var(--sf2);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+  .step .run-test{width:auto;padding:0 8px;font-size:12px}
   .step span{min-width:44px;text-align:center;font-weight:700}
   input[type=range]{width:100%;margin:7px 0 2px;accent-color:var(--ac);height:5px}
   .btn{border:1px solid var(--bd);border-radius:8px;padding:9px 10px;background:var(--sf2);color:var(--tx);font-weight:600;font-size:12px;cursor:pointer}
@@ -93,7 +94,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     </div>
     <div style="display:flex;align-items:center;gap:7px">
       <button class="info-btn" onclick="openInfo(true)" title="Panduan Tuning">i</button>
-      <button id="btnRun" class="btn-run" onclick="cmd('toggle')">START</button>
+      <button id="btnRun" class="btn-run" onclick="toggleRun()">START</button>
     </div>
   </div>
 
@@ -328,28 +329,40 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   <!-- TAB 3: MISI KOTAK & WALL MERAH 30CM -->
   <div id="pn3" class="ctrl hide">
     <div class="card">
+      <div class="lbl">Uji 3 Sensor Garis</div>
+      <p class="sub">Saat STOP, pilih aksi lalu posisikan ketiga sensor di atas garis hitam dalam 30 detik. Robot menjalankan satu aksi lalu berhenti.</p>
+      <div class="wiz">
+        <button class="btn" onclick="cmd('uji_mundur')">Siaga Mundur</button>
+        <button class="btn" onclick="cmd('uji_putar')">Siaga Putar Balik 180°</button>
+      </div>
+    </div>
+    <div class="card">
       <div class="lbl" style="margin-bottom:6px;color:var(--wn)">🧱 Pengaturan Hindar Wall Merah (30 cm)</div>
       <div class="sub" style="margin-bottom:8px">Pola Kotak 90°: <b>Belok 90° Keluar → Maju → Belok 90° Sejajar → Maju → Belok 90° Kembali → Maju Cari Garis</b>.</div>
-      <div class="row"><span class="lbl">Jarak Mulai Belok Depan (cm)</span><div class="step"><button onclick="step('bdp',-0.5)">-</button><span id="l_bdp" class="mono">20.0</span><button onclick="step('bdp',0.5)">+</button></div></div>
+      <p class="sub">Tekan Run saat STOP. Uji jarak memakai ambang dasar saat robot diam. Sudut dihitung dari durasi putar. Ukur hasil gerak langsung di lantai.</p>
+      <label class="row"><span class="lbl">Arah keluar untuk uji sudut</span>
+        <select id="wallDir"><option value="l">Kiri (Start)</option><option value="r">Kanan (Balik)</option></select>
+      </label>
+      <div class="row"><span class="lbl">Jarak Mulai Belok Depan (cm)</span><div class="step"><button onclick="step('bdp',-0.5)">-</button><span id="l_bdp" class="mono">20.0</span><button onclick="step('bdp',0.5)">+</button><button class="btn run-test" onclick="cmd('uji_bdp')" aria-label="Uji jarak mulai belok depan">Run</button></div></div>
       <input id="bdp" type="range" min="10" max="32" step="0.5" oninput="sp('bdp',this.value)">
       <div class="opt-note wn">
         <b>📌 Dipakai ketika:</b> Hidung robot menabrak atau menyerempet sudut depan wall 30x30cm karena telat belok, atau belok terlalu jauh (otomatis kompensasi kecepatan).<br>
         <b>💡 Sebaiknya:</b> Standar <b>20.0 cm</b>. Naikkan ke <b>21–24 cm</b> bila masih terlalu dekat dengan wall; turunkan ke <b>16–18 cm</b> bila terlalu cepat menghindar.
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Sudut Belok 1: Keluar Arena (°)</span><div class="step"><button onclick="step('ws1',-5)">-</button><span id="l_ws1" class="mono">90</span><button onclick="step('ws1',5)">+</button></div></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">Sudut Belok 1: Keluar Arena (°)</span><div class="step"><button onclick="step('ws1',-5)">-</button><span id="l_ws1" class="mono">90</span><button onclick="step('ws1',5)">+</button><button class="btn run-test" onclick="cmd('uji_ws1')" aria-label="Uji sudut belok keluar arena">Run</button></div></div>
       <input id="ws1" type="range" min="30" max="135" step="5" oninput="sp('ws1',this.value)">
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Maju 1: Buka Jalur (ms)</span><div class="step"><button onclick="step('tout',-20)">-</button><span id="l_tout" class="mono">680</span><button onclick="step('tout',20)">+</button></div></div>
-      <input id="tout" type="range" min="250" max="1500" step="20" oninput="sp('tout',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Maju 1: Buka Jalur (ms)</span><div class="step"><button onclick="step('tout',-20)">-</button><span id="l_tout" class="mono">680</span><button onclick="step('tout',20)">+</button><button class="btn run-test" onclick="cmd('uji_tout')" aria-label="Uji durasi maju buka jalur">Run</button></div></div>
+      <input id="tout" type="range" min="250" max="1500" step="10" oninput="sp('tout',this.value)">
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Sudut Belok 2: Sejajar Wall (°)</span><div class="step"><button onclick="step('ws2',-5)">-</button><span id="l_ws2" class="mono">90</span><button onclick="step('ws2',5)">+</button></div></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">Sudut Belok 2: Sejajar Wall (°)</span><div class="step"><button onclick="step('ws2',-5)">-</button><span id="l_ws2" class="mono">90</span><button onclick="step('ws2',5)">+</button><button class="btn run-test" onclick="cmd('uji_ws2')" aria-label="Uji sudut belok sejajar Wall">Run</button></div></div>
       <input id="ws2" type="range" min="30" max="135" step="5" oninput="sp('ws2',this.value)">
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Maju 2: Lewati Wall 30cm (ms)</span><div class="step"><button onclick="step('tpas',-25)">-</button><span id="l_tpas" class="mono">1350</span><button onclick="step('tpas',25)">+</button></div></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Maju 2: Lewati Wall 30cm (ms)</span><div class="step"><button onclick="step('tpas',-25)">-</button><span id="l_tpas" class="mono">1350</span><button onclick="step('tpas',25)">+</button><button class="btn run-test" onclick="cmd('uji_tpas')" aria-label="Uji durasi maju lewati Wall">Run</button></div></div>
       <input id="tpas" type="range" min="400" max="2200" step="25" oninput="sp('tpas',this.value)">
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Sudut Belok 3: Kembali Cari Garis (°)</span><div class="step"><button onclick="step('ws3',-5)">-</button><span id="l_ws3" class="mono">90</span><button onclick="step('ws3',5)">+</button></div></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">Sudut Belok 3: Kembali Cari Garis (°)</span><div class="step"><button onclick="step('ws3',-5)">-</button><span id="l_ws3" class="mono">90</span><button onclick="step('ws3',5)">+</button><button class="btn run-test" onclick="cmd('uji_ws3')" aria-label="Uji sudut belok kembali cari garis">Run</button></div></div>
       <input id="ws3" type="range" min="30" max="135" step="5" oninput="sp('ws3',this.value)">
       <div class="opt-note wn">
         <b>💡 Tips Tuning Sudut &amp; Durasi Wall:</b><br>
@@ -357,8 +370,8 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         • Sesuaikan <b>Durasi Maju 1 (tout)</b> agar jarak aman dari sisi kotak, dan <b>Durasi Maju 2 (tpas)</b> agar bodi belakang melewati kotak 30cm sebelum belok ke-3.
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Kecepatan Manuver Hindar</span><div class="step"><button onclick="step('wspd',-2)">-</button><span id="l_wspd" class="mono">78</span><button onclick="step('wspd',2)">+</button></div></div>
-      <input id="wspd" type="range" min="48" max="140" step="2" oninput="sp('wspd',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Kecepatan Manuver Hindar</span><div class="step"><button onclick="step('wspd',-2)">-</button><span id="l_wspd" class="mono">78</span><button onclick="step('wspd',2)">+</button><button class="btn run-test" onclick="cmd('uji_wspd')" aria-label="Uji kecepatan manuver hindar">Run</button></div></div>
+      <input id="wspd" type="range" min="62" max="160" step="2" oninput="sp('wspd',this.value)">
       <div class="opt-note">
         <b>📌 Dipakai ketika:</b> Gerakan memutari wall terasa terlalu pelan (baterai lemah) atau terlalu cepat/liar.<br>
         <b>💡 Sebaiknya:</b> Standar <b>78</b>. Jaga di kisaran <b>72–88</b> agar durasi `tout` dan `tpas` konsisten.
@@ -369,7 +382,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <button class="btn" onclick="cmd('tes_av_r')">🧪 Tes Hindar Kanan (Balik)</button>
       </div>
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Ingin menguji langsung jalur trapesium hindar wall arah berangkat (Kiri) atau pulang (Kanan) tanpa menunggu sensor ultrasonik.<br>
+        <b>📌 Dipakai ketika:</b> Ingin menguji langsung pola 90° untuk menghindari Wall arah berangkat (Kiri) atau pulang (Kanan) tanpa menunggu sensor ultrasonik.<br>
         <b>💡 Sebaiknya:</b> Tekan setelah mengubah `tout` atau `tpas` untuk melihat hasil putarannya langsung.
       </div>
     </div>
@@ -424,18 +437,14 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     <div class="card">
       <div class="row">
         <span class="lbl">🕹 Uji Gerak Manual</span>
-        <button id="btnMan" class="btn" style="padding:5px 10px" onclick="toggleMan()">Mode: AUTO</button>
-      </div>
-      <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Ingin menggerakkan mobil manual seperti RC untuk mengetes dinamo atau mengarahkan mobil ke garis.<br>
-        <b>💡 Sebaiknya:</b> Klik tombol hingga <b>Mode: MANUAL</b> untuk memakai D-Pad, lalu <b>wajib kembalikan ke Mode: AUTO</b> sebelum menekan START.
+        <span id="modeStatus" class="sub">Kendali: AUTO</span>
       </div>
       <div class="dpad">
-        <div></div><button class="gbtn" data-m="fwd">▲</button><div></div>
-        <button class="gbtn" data-m="left">◀</button><button class="gbtn" data-m="stop" style="background:#7f1d1d">■</button><button class="gbtn" data-m="right">▶</button>
-        <div></div><button class="gbtn" data-m="rev">▼</button><div></div>
+        <div></div><button class="gbtn" data-m="fwd" aria-label="Maju">▲</button><div></div>
+        <button class="gbtn" data-m="left" aria-label="Belok kiri">◀</button><button class="gbtn" data-m="stop" aria-label="Hentikan robot" style="background:#7f1d1d">■</button><button class="gbtn" data-m="right" aria-label="Belok kanan">▶</button>
+        <div></div><button class="gbtn" data-m="rev" aria-label="Mundur">▼</button><div></div>
       </div>
-      <div class="sub" style="text-align:center">Tahan tombol untuk jalan, lepas untuk berhenti otomatis.</div>
+      <div class="sub" style="text-align:center">Tahan arah untuk mengambil alih. Lepas untuk melanjutkan Auto jika sedang berjalan. Tombol ■ menghentikan robot.</div>
     </div>
   </div>
 
@@ -489,7 +498,11 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
 </div>
 
 <script>
-let isRun=false, isMan=false, curRev=0, activeProf='', busyReq=false, pollTmr=null, slTmr=null, manTmr=null, toastTmr=null;
+let isRun=false, isMan=false, curRev=0, activeProf='', busyReq=false, pollTmr=null, slTmr=null, toastTmr=null;
+let manualWanted=null, manualSent=null, manualBusy=false, activePad=null;
+let commandVersion=0, commandRequest=null, motionPending=false;
+const pendingSettings=new Map();
+let settingsRequest=null, configRequestVersion=0;
 const GUIDES={
   1:[
     '<b>Wajib sebelum jalan:</b> Tekan <b>① Kalibrasi Garis (6d)</b> dan geser sensor di atas garis hitam & putih agar bar Putih=0% dan Hitam=&gt;80%.',
@@ -503,11 +516,11 @@ const GUIDES={
   3:[
     '<b>Menyerempet sudut depan Wall 30cm:</b> Naikkan <b>Jarak Mulai Belok Depan (bdp)</b> (misal 20 cm) atau tambah <b>Durasi Buka Keluar Arena (tout)</b> agar bukaan trapesium keluar arena lebih lebar.',
     '<b>Menyenggol sisi/belakang Wall 30cm saat kembali ke garis:</b> Naikkan <b>Durasi Lurus Lewati Wall 30cm (tpas)</b> (+50–100 ms). Gunakan tombol <b>🧪 Tes Hindar Kiri/Kanan</b> untuk uji langsung.',
-    '<b>Kotak 1/2 belum masuk penuh / Putar 180° meleset:</b> Naikkan <b>Dorong Ekstra Masuk Kotak</b> (+40 ms) atau tekan <b>Uji Putar 180°</b> dan sesuaikan <b>Skala Putar 180°</b>.'
+    '<b>Uji tanda khusus:</b> Gunakan <b>Siaga Mundur</b> atau <b>Siaga Putar Balik 180°</b> untuk melihat respons terhadap tiga sensor hitam. Gunakan <b>Uji Maju → Mundur → Cari Pelan</b> untuk menguji urutan misi.'
   ],
   4:[
     '<b>Tips aman di lapangan:</b> Simpan setelan yang sudah stabil ke <b>Profil A</b> sebelum mencoba kecepatan lebih tinggi di <b>Profil B</b>.',
-    '<b>Jika tombol START tidak merespons:</b> Pastikan mode di kotak Uji Gerak Manual kembali ke <b>Mode: AUTO</b>.'
+    '<b>Saat Auto berjalan:</b> Tahan salah satu arah di D-pad untuk mengoreksi posisi, lalu lepas untuk melanjutkan misi.'
   ]
 };
 
@@ -605,7 +618,7 @@ function applyStatus(d){
   document.getElementById('vSub').textContent=d.sub||'-';
   document.getElementById('vPos').textContent=(d.pos!==undefined)?d.pos.toFixed(2):'0.00';
   document.getElementById('msgBar').textContent=d.msg;
-  document.getElementById('btnMan').textContent='Mode: '+(isMan?'MANUAL':'AUTO');
+  document.getElementById('modeStatus').textContent='Kendali: '+(isMan?'MANUAL':isRun?'AUTO':'SIAGA');
 
   updateWheelUI('L', d.pl);
   updateWheelUI('R', d.pr);
@@ -638,7 +651,7 @@ function applyStatus(d){
     const brEl=document.getElementById('b'+i);
     brEl.style.width=v+'%';
     const tEl=document.getElementById('t'+i);
-    if(v>=58){
+    if((d.black & (1<<i))!==0){
       brEl.className='bar blk'; tEl.textContent='PEKAT (>58%)'; tEl.style.color='var(--wn)';
     }else if(v>=thr[i]){
       brEl.className='bar act'; tEl.textContent='AKTIF (>'+thr[i]+'%)'; tEl.style.color='var(--ok)';
@@ -681,14 +694,16 @@ function applyStatus(d){
   }
   document.getElementById('vUK').textContent=d.uk>=900?'BYPASS':d.uk.toFixed(1)+' cm';
 
-  if(d.rev && d.rev!==curRev){
+  if(d.rev && d.rev!==curRev && !busyReq && !pendingSettings.size && !settingsRequest){
     loadConfig();
   }
 }
 
 async function loadConfig(){
+  const version=++configRequestVersion;
   try{
     const c=await fetchJSON('/config',{},2000,1);
+    if(version!==configRequestVersion || pendingSettings.size || settingsRequest) return;
     curRev=c.rev;
     ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','ws1','ws2','ws3','wspd','tpush','tmund','mdk'].forEach(k=>{
       if(c[k]!==undefined){
@@ -705,18 +720,19 @@ async function loadConfig(){
     }
     if(c.prof){
       document.getElementById('profList').innerHTML=['A','B','C'].map((s,idx)=>{
-        const ada=!!c.prof[idx];
-        const info=(ada&&c.pinfo&&c.pinfo[idx])?c.pinfo[idx]:'';
-        const akt=(ada&&activeProf===s)?' <span class="pill sig" style="font-size:10px;padding:1px 6px">AKTIF</span>':'';
-        return `<div class="row" style="background:var(--bg);border:1px solid ${activeProf===s?'var(--ok)':'var(--bd)'};padding:8px 10px;border-radius:8px">
+        const status=c.prof[idx];
+        const tersimpan=status===1;
+        const info=(tersimpan&&c.pinfo&&c.pinfo[idx])?c.pinfo[idx]:'';
+        const akt=(tersimpan&&activeProf===s)?' <span class="pill sig" style="font-size:10px;padding:1px 6px">AKTIF</span>':'';
+        return `<div class="row" style="background:var(--bg);border:1px solid ${tersimpan&&activeProf===s?'var(--ok)':'var(--bd)'};padding:8px 10px;border-radius:8px">
           <div>
-            <div><b>Profil ${s}</b>${akt} <span class="sub">${ada?'✅ Tersimpan':'⬜ Kosong'}</span></div>
+            <div><b>Profil ${s}</b>${akt} <span class="sub">${['Kosong','Tersimpan','Rusak'][status]}</span></div>
             ${info?`<div class="sub mono" style="font-size:10.5px">${info}</div>`:''}
           </div>
           <div style="display:flex;gap:5px;flex-shrink:0">
-            <button class="btn" style="padding:5px 8px" onclick="prof('save','${s}')">${ada?'Timpa':'Simpan'}</button>
-            <button class="btn pri" style="padding:5px 8px" ${ada?'':'disabled'} onclick="prof('load','${s}')">Muat</button>
-            <button class="btn no" style="padding:5px 8px" ${ada?'':'disabled'} onclick="prof('clear','${s}')">Hapus</button>
+            <button class="btn" style="padding:5px 8px" onclick="prof('save','${s}')">${status===0?'Simpan':'Timpa'}</button>
+            <button class="btn pri" style="padding:5px 8px" ${tersimpan?'':'disabled'} onclick="prof('load','${s}')">Muat</button>
+            <button class="btn no" style="padding:5px 8px" ${status!==0?'':'disabled'} onclick="prof('clear','${s}')">Hapus</button>
           </div>
         </div>`;
       }).join('');
@@ -752,59 +768,152 @@ function step(k,d){
 
 function sp(k,v){
   const lb=document.getElementById('l_'+k); if(lb)lb.textContent=v;
+  pendingSettings.set(k,v);
   clearTimeout(slTmr);
-  slTmr=setTimeout(async()=>{
-    busyReq=true;
-    try{
-      const res=await fetchJSON('/set?k='+encodeURIComponent(k)+'&v='+encodeURIComponent(v),{method:'POST'},1800,1);
-      curRev=res.rev||curRev;
-      showToast('✓ '+k.toUpperCase()+' = '+v);
-    }catch(e){
-      showToast('✕ Gagal kirim, sinyal jauh!',false);
-    }finally{busyReq=false;}
-  },140);
+  slTmr=setTimeout(()=>flushSettings().catch(()=>showToast('Gagal mengirim setelan.',false)),140);
+}
+
+async function flushSettings(){
+  clearTimeout(slTmr);
+  if(!settingsRequest){
+    settingsRequest=(async()=>{
+      while(pendingSettings.size){
+        const [k,v]=pendingSettings.entries().next().value;
+        const res=await fetchJSON('/set?k='+encodeURIComponent(k)+'&v='+encodeURIComponent(v),{method:'POST'},1800,1);
+        if(pendingSettings.get(k)===v) pendingSettings.delete(k);
+        curRev=res.rev||curRev;
+      }
+    })().finally(()=>{settingsRequest=null;});
+  }
+  await settingsRequest;
+}
+
+function toggleRun(){
+  if(isRun || motionPending || activePad || manualWanted){
+    stopManual();
+  } else {
+    cmd('start');
+  }
 }
 
 async function cmd(c){
+  if(busyReq || manualWanted==='stop') return;
+  motionPending=c.startsWith('uji_') || ['start','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
+  if(motionPending) document.getElementById('btnRun').textContent='STOP';
   busyReq=true; showToast('Mengirim perintah...');
   try{
-    const res=await fetchJSON('/cmd?c='+encodeURIComponent(c),{method:'POST'},2000,1);
+    const version=commandVersion;
+    await flushSettings();
+    if(version!==commandVersion) return;
+    const dir=document.getElementById('wallDir').value;
+    commandRequest=fetchJSON('/cmd?c='+encodeURIComponent(c)+'&dir='+dir,{method:'POST'},2000);
+    const res=await commandRequest;
+    if(version!==commandVersion) return;
     isRun=!!res.run; isMan=!!res.man;
     const br=document.getElementById('btnRun');
     br.textContent=isRun?'STOP':'START';
     br.className='btn-run'+(isRun?' stop':'');
     document.getElementById('msgBar').textContent=res.msg||'OK';
-    showToast('✓ '+res.msg);
+    showToast(res.msg||'OK',res.ok);
     if(res.rev && res.rev!==curRev) loadConfig();
   }catch(e){
-    showToast('✕ Gagal kirim perintah!',false);
-  }finally{busyReq=false;}
+    showToast('Gagal mengirim perintah.',false);
+  }finally{commandRequest=null; motionPending=false; busyReq=false;}
 }
 
 async function prof(act,slot){
-  if(act==='clear' && !confirm('Hapus setelan di Profil '+slot+'?')) return;
+  if(busyReq || (act==='clear' && !confirm('Hapus setelan di Profil '+slot+'?'))) return;
   busyReq=true;
+  ++configRequestVersion;
   showToast('Memproses Profil '+slot+'...');
   try{
-    const res=await fetchJSON('/profile?a='+encodeURIComponent(act)+'&s='+encodeURIComponent(slot),{method:'POST'},2000,1);
-    if(act==='save' || act==='load') activeProf=slot;
-    else if(act==='clear' && activeProf===slot) activeProf='';
-    document.getElementById('msgBar').textContent=res.msg||'OK';
-    showToast('✓ '+res.msg);
+    await flushSettings();
+    const res=await fetchJSON('/profile?a='+act+'&s='+slot,{method:'POST'},2000);
+    if(res.ok){
+      if(act==='save' || act==='load') activeProf=slot;
+      else if(act==='clear' && activeProf===slot) activeProf='';
+    }
+    document.getElementById('msgBar').textContent=res.msg;
+    showToast(res.msg,res.ok);
     curRev=0;
     await loadConfig();
-  }catch(e){showToast('✕ Gagal akses profil!',false);}
+  }catch(e){showToast('Gagal mengakses profil atau mengirim setelan.',false);}
   finally{busyReq=false;}
 }
 
-function toggleMan(){ cmd(isMan?'man_off':'man_on'); }
-function sendMan(a){ if(isMan) fetch('/manual?a='+a,{method:'POST',cache:'no-store'}).catch(()=>{}); }
+async function sendManual(){
+  if(manualBusy || !manualWanted) return;
+  manualBusy=true;
+  const action=manualWanted;
+  manualSent=action;
+  try{
+    const response=await fetch('/manual?a='+action,{method:'POST',cache:'no-store',keepalive:true,signal:AbortSignal.timeout(800)});
+    if(!response.ok && manualWanted===action){
+      if(activePad) releasePad();
+      showToast('Kendali manual gagal. Cek status robot.',false);
+    }
+  }catch(e){
+    if(action==='stop') showToast('Perintah STOP gagal dikirim.',false);
+  }finally{
+    manualBusy=false;
+    if((action==='stop' || action==='release') && manualWanted===action) manualWanted=null;
+    if(manualWanted && manualWanted!==manualSent) sendManual();
+  }
+}
+
+function releasePad(){
+  if(!activePad) return;
+  activePad.classList.remove('on');
+  activePad=null;
+  manualWanted='release';
+  sendManual();
+}
+
+function stopManual(){
+  const version=++commandVersion;
+  const outstanding=commandRequest;
+  if(activePad) activePad.classList.remove('on');
+  activePad=null;
+  manualWanted='stop';
+  sendManual();
+  if(outstanding) outstanding.catch(()=>{}).then(()=>{
+    if(commandVersion!==version) return;
+    manualWanted='stop';
+    sendManual();
+  });
+}
+
+setInterval(sendManual,180);
+window.addEventListener('blur',releasePad);
+document.addEventListener('visibilitychange',()=>{if(document.hidden) releasePad();});
 document.querySelectorAll('.gbtn').forEach(b=>{
-  const a=b.dataset.m;
-  const dn=e=>{e.preventDefault();b.classList.add('on');sendMan(a);clearInterval(manTmr);if(a!=='stop')manTmr=setInterval(()=>sendMan(a),280);};
-  const up=e=>{e.preventDefault();b.classList.remove('on');clearInterval(manTmr);sendMan('stop');};
-  b.addEventListener('pointerdown',dn); b.addEventListener('pointerup',up);
-  b.addEventListener('pointercancel',up); b.addEventListener('pointerleave',up);
+  const action=b.dataset.m;
+  if(action==='stop'){
+    b.addEventListener('click',stopManual);
+    return;
+  }
+  const begin=()=>{
+    if(activePad || manualWanted==='stop') return;
+    activePad=b;
+    b.classList.add('on');
+    manualWanted=action;
+    sendManual();
+  };
+  b.addEventListener('pointerdown',e=>{
+    if(!e.isPrimary || e.button!==0) return;
+    e.preventDefault();
+    b.setPointerCapture(e.pointerId);
+    begin();
+  });
+  ['pointerup','pointercancel','lostpointercapture','blur'].forEach(event=>{
+    b.addEventListener(event,()=>{if(activePad===b) releasePad();});
+  });
+  b.addEventListener('keydown',e=>{
+    if(e.key===' ' || e.key==='Enter'){e.preventDefault();if(!e.repeat) begin();}
+  });
+  b.addEventListener('keyup',e=>{
+    if((e.key===' ' || e.key==='Enter') && activePad===b){e.preventDefault();releasePad();}
+  });
 });
 
 tab(1); loadConfig(); pollLoop();

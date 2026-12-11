@@ -40,11 +40,8 @@ void loop() {
 
   unsigned long now = millis();
 
-  if (modeManual && robotAktif) {
-    if ((manPWM_L != 0 || manPWM_R != 0) && (now - tManualCmd > MANUAL_DEADMAN_MS)) {
-      manPWM_L = 0; manPWM_R = 0;
-    }
-    setMotor(manPWM_L, manPWM_R);
+  if (jalankanManual(now)) {
+    // Perintah manual memegang kendali motor selama tombol ditahan.
   } else if (robotAktif) {
     jalankanMisi(now);
   } else {

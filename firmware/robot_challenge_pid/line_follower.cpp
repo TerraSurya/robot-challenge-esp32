@@ -333,7 +333,7 @@ void prosesIkutiGaris(unsigned long now) {
   bacaGelap(g);
 
   bool semuaPutih = (g[0] < SISI_ON && g[1] < TENGAH_ADA && g[2] < SISI_ON);
-  bool semuaHitam = (gelapVal[0] > GELAP_PENUH && gelapVal[1] > GELAP_PENUH && gelapVal[2] > GELAP_PENUH);
+  bool semuaHitam = semuaSensorHitam(gelapVal);
 
   updateSisi(g);
 

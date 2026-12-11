@@ -5,6 +5,7 @@
 #include "line_follower.h"
 #include "wall_follower.h"
 #include "storage_nvs.h"
+#include "tuning_test.h"
 
 static bool          diagKoreksiAktif  = false;
 static unsigned long tDiagKoreksiMulai = 0;
@@ -35,6 +36,7 @@ void pindahState(StateMisi next, unsigned long now) {
 }
 
 void resetMisiPenuh() {
+  if (modeManual || stateMisi == ST_UJI_TUNING) hentikanRobot(millis());
   hitCount          = 0;
   obstaclePassCount = 0;
   hitDepan          = 0;
@@ -44,6 +46,52 @@ void resetMisiPenuh() {
   modePelanSampai   = 0;
   statusLabelUI     = "LURUS STABIL";
   pindahState(ST_IKUTI_GARIS, millis());
+}
+
+static int manPWM_L, manPWM_R;
+static unsigned long tManualMulai, tManualCmd;
+
+void mulaiManual(int kiri, int kanan, unsigned long now) {
+  if (!modeManual) tManualMulai = now;
+  modeManual = true;
+  manPWM_L = kiri;
+  manPWM_R = kanan;
+  tManualCmd = now;
+}
+
+void akhiriManual(unsigned long now) {
+  if (!modeManual) return;
+  modeManual = false;
+  if (!robotAktif) {
+    stopR();
+    return;
+  }
+  lepasMotorManual();
+
+  // Waktu yang dipakai manual tidak dihitung sebagai waktu gerak misi.
+  const unsigned long jeda = now - tManualMulai;
+  tStateMulai += jeda;
+  if (modePelanSampai > tManualMulai) modePelanSampai += jeda;
+  if (stateMisi == ST_AVOID_RETURN_DIAG && diagKoreksiAktif) tDiagKoreksiMulai += jeda;
+  if (stateMisi == ST_IKUTI_GARIS) {
+    resetPD();
+    putihSejak = hitamPenuhSejak = finishPutihSejak = 0;
+    hitDepan = 0;
+  }
+}
+
+bool jalankanManual(unsigned long now) {
+  if (modeManual && now - tManualCmd >= MANUAL_DEADMAN_MS) akhiriManual(now);
+  if (!modeManual) return false;
+  setMotor(manPWM_L, manPWM_R);
+  return true;
+}
+
+void hentikanRobot(unsigned long now) {
+  modeManual = false;
+  robotAktif = false;
+  stopR();
+  if (stateMisi == ST_UJI_TUNING) pindahState(ST_IKUTI_GARIS, now);
 }
 
 void jalankanMisi(unsigned long now) {
@@ -298,6 +346,10 @@ void jalankanMisi(unsigned long now) {
       subStatusGaris = "FINSH";
       statusLabelUI  = "FINISH SELESAI";
       stopR();
+      break;
+
+    case ST_UJI_TUNING:
+      jalankanUjiTuning(now);
       break;
 
     case ST_TES_LURUS: {
