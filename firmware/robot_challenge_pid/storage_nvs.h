@@ -17,5 +17,6 @@ bool profilRingkasan(char slot, float& pw, float& kp, float& kd);
 bool simpanProfil(char slot);
 bool muatProfil(char slot);
 bool hapusProfil(char slot);
+void cetakSemuaProfilSerial();
 
 #endif

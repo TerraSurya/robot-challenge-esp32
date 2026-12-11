@@ -17,8 +17,9 @@ Karena jarak antar mata sensor (`~2,85 cm`) lebih lebar dari garis hitam (`2,0 c
 | **`TEPI KANAN (+2.8cm)`** | `+2,0` s/d `+2,8 cm` | Sensor `c` kena hitam → lengkung kanan proporsional dua roda maju |
 | **`TIKUNG TAJAM KIRI/KANAN`** | `< -3,6` / `> +3,5 cm` | Garis keluar sisi luar `a`/`c` di tikungan huruf U/C → pivot tajam terkunci |
 | **`REM AWAL TEPI`** | `±2,85 cm` | Sensor luar menangkap garis lebih dulu saat keluar tikungan → rem awal pencegah bablas |
+| **`CARI JALUR / SAPU BALIK`** | `[0,0,0]` lepas jauh | *Eco Pulse-and-Coast* (85ms ON / 115–165ms OFF, hemat baterai ~55–65%) menyapu ke arah terakhir, sisi seberang, lalu maju pelan |
 
-*(Tips: Saat status **STOP**, kamu bisa menggeser robot perlahan dengan tangan di atas garis untuk memantau perpindahan ke-7 zona tersebut di HP).*
+*(Catatan: Saat baru dinyalakan, robot berada di mode **STOP** agar hemat baterai. Geser robot perlahan di atas garis untuk melihat zona sensor di dashboard. Tekan **START** di Web UI atau `[Spasi]` di Serial untuk mulai jalan).*
 
 ---
 

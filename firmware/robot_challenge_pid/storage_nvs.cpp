@@ -75,22 +75,33 @@ void simpanSemuaKeFlash() {
   setLastMsg("Setelan & kalibrasi tersimpan permanen ke Flash!");
 }
 
+// Impor kalibrasi perangkat dan Wi-Fi. Parameter gerak mengikuti versi firmware.
+static bool imporSetelanPerangkat() {
+  for (const char* ns : {"rob_chal_v4", "rob_chal_v3", "rob_chal_v2"}) {
+    Preferences lama;
+    if (!lama.begin(ns, true)) continue;
+    if (!lama.isKey("init")) {
+      lama.end();
+      continue;
+    }
+    calOK = lama.getBool("calOK", true);
+    calW[0] = lama.getInt("w0", calW[0]); calW[1] = lama.getInt("w1", calW[1]); calW[2] = lama.getInt("w2", calW[2]);
+    calB[0] = lama.getInt("b0", calB[0]); calB[1] = lama.getInt("b1", calB[1]); calB[2] = lama.getInt("b2", calB[2]);
+    BALANS = lama.getFloat("bal", BALANS_DEFAULT);
+    MIN_KANAN_FAKTOR = lama.getFloat("mkf", 1.0f);
+    MS_DER_KANAN = lama.getFloat("mdk", 4.44f);
+    strlcpy(wifiSsid, lama.getString("ssid", WIFI_SSID_DEF).c_str(), sizeof(wifiSsid));
+    strlcpy(wifiPass, lama.getString("pass", WIFI_PASS_DEF).c_str(), sizeof(wifiPass));
+    lama.end();
+    Serial.printf("[FLASH] Kalibrasi perangkat diimpor dari %s.\n", ns);
+    return true;
+  }
+  return false;
+}
+
 void muatSemuaDariFlash() {
-  // Jika namespace v3 belum pernah disimpan, impor kalibrasi & balans mekanis dari v2 / lf14,
-  // namun gunakan nilai Kp/Kd/KT baru khusus geometri 7-Zona (7 cm)!
   if (!prefs.isKey("init")) {
-    Preferences v2;
-    if (v2.begin("rob_chal_v2", true) && v2.isKey("init")) {
-      calOK            = v2.getBool("calOK", true);
-      calW[0]          = v2.getInt("w0", calW[0]); calW[1] = v2.getInt("w1", calW[1]); calW[2] = v2.getInt("w2", calW[2]);
-      calB[0]          = v2.getInt("b0", calB[0]); calB[1] = v2.getInt("b1", calB[1]); calB[2] = v2.getInt("b2", calB[2]);
-      BALANS           = v2.getFloat("bal", BALANS_DEFAULT);
-      MIN_KANAN_FAKTOR = v2.getFloat("mkf", 1.0f);
-      MS_DER_KANAN     = v2.getFloat("mdk", 4.44f);
-      v2.end();
-      Serial.println(F("[FLASH] Kalibrasi & balans diimpor ke mesin 7-Zona (v3)."));
-    } else {
-      v2.end();
+    if (!imporSetelanPerangkat()) {
       Preferences lf;
       if (lf.begin("lf14", true)) {
         if (lf.isKey("ok") && lf.getBool("ok", false)) {
@@ -128,7 +139,7 @@ void muatSemuaDariFlash() {
   POWER_CARI        = prefs.getFloat("pc", 0.22f);
   MS_DER_KANAN      = prefs.getFloat("mdk", 4.44f);
 
-  wallSpeed         = prefs.getInt("wspd", WALL_SPEED_DEF);
+  wallSpeed         = constrain(prefs.getInt("wspd", WALL_SPEED_DEF), PWM_MIN_GERAK + 4, 160);
   KpWall            = prefs.getFloat("kpw", KP_WALL_DEF);
   KdWall            = prefs.getFloat("kdw", KD_WALL_DEF);
   setpointWall      = prefs.getFloat("spw", SETPOINT_WALL_DEF);
@@ -399,4 +410,16 @@ bool hapusProfil(char slot) {
   if (ok) bumpConfigRev();
   setLastMsg(ok ? "Profil %c dihapus." : "Gagal menghapus profil %c.", slot);
   return ok;
+}
+
+void cetakSemuaProfilSerial() {
+  for (char slot : {'A', 'B', 'C'}) {
+    float power = 0, kp = 0, kd = 0;
+    const StatusProfil status = statusProfil(slot, power, kp, kd);
+    if (status == StatusProfil::Tersimpan) {
+      Serial.printf("Profil %c: PW=%.2f Kp=%.2f Kd=%.2f\n", slot, power, kp, kd);
+    } else {
+      Serial.printf("Profil %c: %s\n", slot, status == StatusProfil::Rusak ? "Rusak" : "Kosong");
+    }
+  }
 }
