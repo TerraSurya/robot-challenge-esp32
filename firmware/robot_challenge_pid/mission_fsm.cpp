@@ -9,6 +9,7 @@
 
 static bool          p180KeluarGaris   = false;
 static bool          diagKoreksiAktif  = false;
+static bool          diagRemSelesai    = false;
 static unsigned long tDiagKoreksiMulai = 0;
 static uint8_t       diagKoreksiCount  = 0;
 
@@ -35,6 +36,7 @@ void pindahState(StateMisi next, unsigned long now) {
   }
   if (next == ST_AVOID_RETURN_DIAG) {
     diagKoreksiAktif  = false;
+    diagRemSelesai    = false;
     tDiagKoreksiMulai = 0;
   }
 }
@@ -262,19 +264,21 @@ void jalankanMisi(unsigned long now) {
       int8_t arahKeluar = (arahHindar >= 0) ? 1 : -1;
       subStatusGaris = (arahKeluar < 0) ? "AV-OL" : "AV-OR";
       statusLabelUI  = (arahKeluar < 0) ? "HINDAR KIRI (KELUAR)" : "HINDAR KANAN (KELUAR)";
-      if (now - tWallLoop >= WALL_LOOP_MS) {
-        tWallLoop = now;
-        updateSensorWall();
+      if (elapsed < 45) {
+        remR();
+        break;
       }
 
-      putarTempat(arahKeluar);
-
+      unsigned long tPutar = elapsed - 45;
       const unsigned long durasiSudut = msSudut(sudutKeluarWall, arahKeluar);
-      const bool cukupSudut = elapsed >= durasiSudut && distDepan > batasDepanWall + 10.0f;
-      if (cukupSudut || elapsed >= max(780UL, durasiSudut)) {
+      if (tPutar >= durasiSudut) {
         remR();
-        delay(50);
+        delay(REM_MANUVER_MS);
+        lastValidDepan = 999.0f;
+        distDepan      = 999.0f;
         pindahState(ST_AVOID_OUT_STRAIGHT, millis());
+      } else {
+        putarTempat(arahKeluar);
       }
       break;
     }
@@ -282,12 +286,18 @@ void jalankanMisi(unsigned long now) {
     case ST_AVOID_OUT_STRAIGHT: {
       subStatusGaris = "AV-OS";
       statusLabelUI  = "MAJU BUKA JALUR";
-      if (now - tWallLoop >= WALL_LOOP_MS) {
+      if (elapsed >= 120 && (now - tWallLoop >= WALL_LOOP_MS)) {
         tWallLoop = now;
         updateSensorWall();
         if (distDepan <= batasDepanWall) {
-          pindahState(ST_AVOID_TURN_OUT, now);
-          break;
+          if (++cntWallAda >= 2) {
+            remR();
+            delay(REM_MANUVER_MS);
+            pindahState(ST_AVOID_TURN_OUT, millis());
+            break;
+          }
+        } else {
+          cntWallAda = 0;
         }
       }
 
@@ -295,7 +305,7 @@ void jalankanMisi(unsigned long now) {
 
       if (elapsed >= (unsigned long)avoidOutMs) {
         remR();
-        delay(40);
+        delay(REM_MANUVER_MS);
         pindahState(ST_AVOID_TURN_PARALLEL, millis());
       }
       break;
@@ -305,12 +315,13 @@ void jalankanMisi(unsigned long now) {
       int8_t arahMasuk = (arahHindar >= 0) ? -1 : 1;
       subStatusGaris = "AV-TP";
       statusLabelUI  = "SEJAJAR WALL 30CM";
-      putarTempat(arahMasuk);
 
       if (elapsed >= msSudut(sudutSejajarWall, arahMasuk)) {
         remR();
-        delay(45);
+        delay(REM_MANUVER_MS);
         pindahState(ST_AVOID_PASS_PARALLEL, millis());
+      } else {
+        putarTempat(arahMasuk);
       }
       break;
     }
@@ -326,13 +337,19 @@ void jalankanMisi(unsigned long now) {
 
       if (elapsed > (unsigned long)(avoidPassMs * 65 / 100)) {
         if (g[0] > SISI_ON || g[1] >= TENGAH_ADA || g[2] > SISI_ON) {
-          pindahState(ST_AVOID_REJOIN_LINE, now);
+          remR();
+          delay(REM_MANUVER_MS);
+          pindahState(ST_AVOID_REJOIN_LINE, millis());
           break;
         }
       }
 
       if (elapsed >= (unsigned long)avoidPassMs) {
-        pindahState(ST_AVOID_RETURN_DIAG, now);
+        remR();
+        delay(REM_MANUVER_MS);
+        lastValidDepan = 999.0f;
+        distDepan      = 999.0f;
+        pindahState(ST_AVOID_RETURN_DIAG, millis());
       }
       break;
     }
@@ -342,6 +359,22 @@ void jalankanMisi(unsigned long now) {
       int8_t arahMasuk  = -arahKeluar;
       subStatusGaris = "AV-DG";
       statusLabelUI  = "KEMBALI KE JALUR";
+
+      if (!diagKoreksiAktif && elapsed < msSudut(sudutKembaliWall, arahMasuk)) {
+        putarTempat(arahMasuk);
+        break;
+      }
+
+      if (!diagKoreksiAktif && !diagRemSelesai) {
+        remR();
+        delay(REM_MANUVER_MS);
+        diagRemSelesai = true;
+        lastValidDepan = 999.0f;
+        distDepan      = 999.0f;
+        pwmWallL       = 0.0f;
+        pwmWallR       = 0.0f;
+        break;
+      }
 
       float g[3];
       bacaGelap(g);
@@ -355,24 +388,23 @@ void jalankanMisi(unsigned long now) {
         unsigned long tPutarBalik = msSudut(sudutKembaliWall, arahKeluar);
         if (tKor < tPutarBalik) {
           putarTempat(arahKeluar);
-        } else if (tKor < tPutarBalik + 400) {
+        } else if (tKor < tPutarBalik + REM_MANUVER_MS) {
+          remR();
+          pwmWallL = 0.0f;
+          pwmWallR = 0.0f;
+        } else if (tKor < tPutarBalik + REM_MANUVER_MS + 400) {
           setMotorWallHalus(wallSpeed, wallSpeed, 18.0f);
           if (g[0] > SISI_ON || g[1] >= TENGAH_ADA || g[2] > SISI_ON) {
             remR();
-            delay(40);
+            delay(REM_MANUVER_MS);
             pindahState(ST_AVOID_REJOIN_LINE, millis());
             break;
           }
         } else {
           remR();
-          delay(40);
+          delay(REM_MANUVER_MS);
           pindahState(ST_AVOID_RETURN_DIAG, millis());
         }
-        break;
-      }
-
-      if (elapsed < msSudut(sudutKembaliWall, arahMasuk)) {
-        putarTempat(arahMasuk);
         break;
       }
 
@@ -389,7 +421,7 @@ void jalankanMisi(unsigned long now) {
 
       if (g[0] > SISI_ON || g[1] >= TENGAH_ADA || g[2] > SISI_ON) {
         remR();
-        delay(40);
+        delay(REM_MANUVER_MS);
         pindahState(ST_AVOID_REJOIN_LINE, millis());
         break;
       }

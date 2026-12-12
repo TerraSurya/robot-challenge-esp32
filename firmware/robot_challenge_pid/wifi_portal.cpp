@@ -57,12 +57,12 @@ static void handleStatus() {
 
 // Payload /config hanya dipanggil saat halaman dibuka atau saat rev berubah
 static void handleConfig() {
-  char json[540];
+  char json[580];
   snprintf(json, sizeof(json),
     "{\"rev\":%lu,\"pw\":%.2f,\"bal\":%.2f,\"kp\":%.2f,\"kd\":%.2f,\"kt\":%.2f,"
     "\"lr\":%d,\"mt\":%d,\"lu\":%.2f,\"dl\":%.2f,\"rm\":%d,\"mkf\":%.2f,"
     "\"bdp\":%.1f,\"tout\":%d,\"tpas\":%d,\"spw\":%.1f,\"wspd\":%d,\"kpw\":%.2f,\"kdw\":%.2f,"
-    "\"tpush\":%d,\"tmund\":%d,\"mdk\":%.2f,\"bcab\":%d,\"sfin\":%d,"
+    "\"tpush\":%d,\"tmund\":%d,\"mdk\":%.2f,\"mdl\":%.2f,\"bcab\":%d,\"sfin\":%d,"
     "\"angout\":%d,\"angpar\":%d,\"angret\":%d,"
     "\"prof\":[%d,%d,%d]}",
     (unsigned long)configRev,
@@ -70,7 +70,7 @@ static void handleConfig() {
     LURUS_RATA ? 1 : 0, MODE_TENGAH ? 1 : 0,
     LUAR_TIKUN, DALAM_TIKUN, REM_MS, MIN_KANAN_FAKTOR,
     batasDepanWall, avoidOutMs, avoidPassMs, setpointWall, wallSpeed, KpWall, KdWall,
-    pushKotakMs, mundurGanjilMs, MS_DER_KANAN,
+    pushKotakMs, mundurGanjilMs, MS_DER_KANAN, MS_DER_KIRI,
     belokCabangGanjil ? 1 : 0, stopDiFinish ? 1 : 0,
     sudutKeluarWall, sudutSejajarWall, sudutKembaliWall,
     (int)statusProfil('A'), (int)statusProfil('B'), (int)statusProfil('C')
@@ -106,6 +106,7 @@ static void handleSet() {
   else if (k == "tpush") pushKotakMs       = constrain((int)v, 0, 800);
   else if (k == "tmund") mundurGanjilMs    = constrain((int)v, 200, 2000);
   else if (k == "mdk")   MS_DER_KANAN      = constrain(v, 2.00f, 10.00f);
+  else if (k == "mdl")   MS_DER_KIRI       = constrain(v, 2.00f, 10.00f);
   else if (k == "bcab")  belokCabangGanjil = (v > 0.5f);
   else if (k == "sfin")  stopDiFinish      = (v > 0.5f);
 
@@ -123,7 +124,7 @@ static void handleUjiTuning(const String& command, unsigned long now) {
     {"uji_bdp", UjiTuning::WallJarak}, {"uji_tout", UjiTuning::WallBuka},
     {"uji_tpas", UjiTuning::WallLewat}, {"uji_wspd", UjiTuning::WallKecepatan},
     {"uji_angout", UjiTuning::WallKeluar}, {"uji_angpar", UjiTuning::WallSejajar},
-    {"uji_angret", UjiTuning::WallKembali}
+    {"uji_angret", UjiTuning::WallKembali}, {"uji_ang90", UjiTuning::WallPutar90}
   };
   for (const auto& item : daftar) {
     if (command != item.command) continue;

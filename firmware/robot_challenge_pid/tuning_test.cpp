@@ -15,6 +15,8 @@ static int pwmUji;
 static uint8_t sampelWall;
 static bool menungguHitam;
 static bool waktuHitamAktif;
+static bool sedangRemUji;
+static unsigned long remMulaiUji;
 
 bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   const bool ujiHitam = (uji == UjiTuning::TigaSensorMundur || uji == UjiTuning::TigaSensorPutar);
@@ -27,9 +29,13 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   durasiUji = 0;
   menungguHitam = ujiHitam;
   waktuHitamAktif = false;
+  sedangRemUji = false;
+  remMulaiUji = 0;
   gerakMulai = now;
   sensorWallTerakhir = now - US_MS;
   sampelWall = 0;
+  lastValidDepan = 999.0f;
+  distDepan = 999.0f;
   stopR();
 
   switch (uji) {
@@ -38,10 +44,11 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
     case UjiTuning::WallBuka:         durasiUji = avoidOutMs; break;
     case UjiTuning::WallLewat:        durasiUji = avoidPassMs; break;
     case UjiTuning::WallKecepatan:    durasiUji = 1000; break;
-    case UjiTuning::WallKeluar:      durasiUji = msSudut(sudutKeluarWall, arahUji); break;
+    case UjiTuning::WallKeluar:       durasiUji = msSudut(sudutKeluarWall, arahUji); break;
     case UjiTuning::WallSejajar:     arahUji = -arahKeluar; durasiUji = msSudut(sudutSejajarWall, arahUji); break;
     case UjiTuning::WallKembali:     arahUji = -arahKeluar; durasiUji = msSudut(sudutKembaliWall, arahUji); break;
-    case UjiTuning::WallJarak:       break;
+    case UjiTuning::WallPutar90:      durasiUji = msSudut(90.0f, arahUji); break;
+    case UjiTuning::WallJarak:        break;
   }
 
   robotAktif = true;
@@ -82,6 +89,15 @@ void jalankanUjiTuning(unsigned long now) {
     setLastMsg("Tiga sensor hitam terdeteksi. Uji gerak (%lu ms).", durasiUji);
   }
 
+  if (sedangRemUji) {
+    remR();
+    if (now - remMulaiUji >= REM_MANUVER_MS) {
+      hentikanRobot(now);
+      setLastMsg("Uji gerak selesai (%lu ms + rem).", durasiUji);
+    }
+    return;
+  }
+
   const bool cekJarak = jenisUji == UjiTuning::WallJarak;
   const bool maju = jenisUji == UjiTuning::WallBuka || jenisUji == UjiTuning::WallLewat ||
                     jenisUji == UjiTuning::WallKecepatan;
@@ -90,8 +106,10 @@ void jalankanUjiTuning(unsigned long now) {
     updateSensorWall();
     if (distDepan <= ambangJarak) {
       sampelWall++;
-      if (maju || sampelWall >= 3) {
-        hentikanRobot(now);
+      if ((maju && sampelWall >= 2) || sampelWall >= 3) {
+        remR();
+        delay(REM_MANUVER_MS);
+        hentikanRobot(millis());
         setLastMsg("Wall terdeteksi %.1f cm (ambang %.1f cm).", distDepan, ambangJarak);
         return;
       }
@@ -108,8 +126,9 @@ void jalankanUjiTuning(unsigned long now) {
     return;
   }
   if (now - gerakMulai >= durasiUji) {
-    hentikanRobot(now);
-    setLastMsg("Uji gerak selesai (%lu ms).", durasiUji);
+    sedangRemUji = true;
+    remMulaiUji = now;
+    remR();
     return;
   }
 

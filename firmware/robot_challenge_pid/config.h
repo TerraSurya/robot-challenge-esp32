@@ -100,6 +100,10 @@
 #define TES_LURUS_MS     2000
 
 // Putar 180 & Manuver
+#define POWER_MANUVER_DEF 0.34f     // Torsi point-turn stabil di atas gesekan statis L298N
+#define MS_DER_DEFAULT    4.44f     // Skala ms per derajat default (simetris kiri & kanan)
+#define PUTAR_OFFSET_MS   35        // Kompensasi waktu pecah inersia awal dari posisi diam
+#define REM_MANUVER_MS    50        // Durasi rem aktif H-Bridge seragam di akhir manuver Wall
 #define HENTI_BALIK_MS    300
 #define BALIK_MIN_FRAKSI  0.70f
 #define BALIK_MAKS_FRAKSI 1.60f

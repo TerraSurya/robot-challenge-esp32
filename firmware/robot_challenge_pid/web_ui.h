@@ -216,19 +216,25 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
       <input id="wspd" type="range" min="62" max="160" step="1" oninput="sp('wspd',this.value)">
       <div class="row" style="margin-top:8px">
         <label class="lbl" for="angout">Sudut Belok Keluar (°)</label>
-        <div class="step"><span class="mono" id="l_angout">72</span><button class="btn" onclick="cmd('uji_angout')" aria-label="Uji sudut keluar">Run</button></div>
+        <div class="step"><button onclick="step('angout',-1)">-</button><span class="mono" id="l_angout">72</span><button onclick="step('angout',1)">+</button><button class="btn" onclick="cmd('uji_angout')" aria-label="Uji sudut keluar">Run</button></div>
       </div>
       <input id="angout" type="range" min="15" max="120" step="1" oninput="sp('angout',this.value)">
       <div class="row" style="margin-top:8px">
         <label class="lbl" for="angpar">Sudut Belok Sejajar (°)</label>
-        <div class="step"><span class="mono" id="l_angpar">75</span><button class="btn" onclick="cmd('uji_angpar')" aria-label="Uji sudut sejajar">Run</button></div>
+        <div class="step"><button onclick="step('angpar',-1)">-</button><span class="mono" id="l_angpar">75</span><button onclick="step('angpar',1)">+</button><button class="btn" onclick="cmd('uji_angpar')" aria-label="Uji sudut sejajar">Run</button></div>
       </div>
       <input id="angpar" type="range" min="15" max="120" step="1" oninput="sp('angpar',this.value)">
       <div class="row" style="margin-top:8px">
         <label class="lbl" for="angret">Sudut Belok Kembali (°)</label>
-        <div class="step"><span class="mono" id="l_angret">48</span><button class="btn" onclick="cmd('uji_angret')" aria-label="Uji sudut kembali">Run</button></div>
+        <div class="step"><button onclick="step('angret',-1)">-</button><span class="mono" id="l_angret">48</span><button onclick="step('angret',1)">+</button><button class="btn" onclick="cmd('uji_angret')" aria-label="Uji sudut kembali">Run</button></div>
       </div>
       <input id="angret" type="range" min="15" max="120" step="1" oninput="sp('angret',this.value)">
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="mdl">Skala Putar Kiri (ms/°)</label>
+        <div class="step"><button onclick="step('mdl',-0.1)">-</button><span class="mono" id="l_mdl">4.44</span><button onclick="step('mdl',0.1)">+</button><button class="btn" onclick="cmd('uji_ang90')" aria-label="Uji putar 90 derajat">Uji 90°</button></div>
+      </div>
+      <input id="mdl" type="range" min="2.50" max="9.00" step="0.05" oninput="sp('mdl',this.value)">
+      <div class="sub">Samakan putaran 90° Kiri &amp; Kanan dengan <b>Uji 90°</b> (ubah arah keluar di atas).</div>
       <div class="wiz" style="margin-top:8px">
         <button class="btn" onclick="cmd('tes_av_l')">🧪 Tes Hindar Kiri (Start)</button>
         <button class="btn" onclick="cmd('tes_av_r')">🧪 Tes Hindar Kanan (Balik)</button>
@@ -415,7 +421,7 @@ async function loadConfig(){
     const c=await fetchJSON('/config',{},2000,1);
     if(version!==configRequestVersion || pendingSettings.size || settingsRequest) return;
     curRev=c.rev;
-    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','wspd','angout','angpar','angret','tpush','tmund','mdk'].forEach(k=>{
+    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','wspd','angout','angpar','angret','tpush','tmund','mdk','mdl'].forEach(k=>{
       if(c[k]!==undefined){
         const el=document.getElementById(k); if(el)el.value=c[k];
         const lb=document.getElementById('l_'+k); if(lb)lb.textContent=c[k];

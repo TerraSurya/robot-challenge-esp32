@@ -43,6 +43,7 @@ void simpanSemuaKeFlash() {
   prefs.putInt("rm", REM_MS);
   prefs.putFloat("pc", POWER_CARI);
   prefs.putFloat("mdk", MS_DER_KANAN);
+  prefs.putFloat("mdl", MS_DER_KIRI);
 
   prefs.putInt("wspd", wallSpeed);
   prefs.putFloat("kpw", KpWall);
@@ -117,7 +118,8 @@ void muatSemuaDariFlash() {
   DALAM_TIKUN       = prefs.getFloat("dl", DT_DEFAULT);
   REM_MS            = prefs.getInt("rm", RM_DEFAULT);
   POWER_CARI        = prefs.getFloat("pc", 0.22f);
-  MS_DER_KANAN      = prefs.getFloat("mdk", 4.44f);
+  MS_DER_KANAN      = prefs.getFloat("mdk", MS_DER_DEFAULT);
+  MS_DER_KIRI       = prefs.getFloat("mdl", MS_DER_KANAN);
 
   wallSpeed         = constrain(prefs.getInt("wspd", WALL_SPEED_DEF), PWM_MIN_GERAK + 4, 160);
   KpWall            = prefs.getFloat("kpw", KP_WALL_DEF);
@@ -156,7 +158,8 @@ void resetKeDefaultV41() {
   DALAM_TIKUN       = DT_DEFAULT;
   REM_MS            = RM_DEFAULT;
   POWER_CARI        = 0.22f;
-  MS_DER_KANAN      = 4.44f;
+  MS_DER_KANAN      = MS_DER_DEFAULT;
+  MS_DER_KIRI       = MS_DER_DEFAULT;
 
   wallSpeed         = WALL_SPEED_DEF;
   KpWall            = KP_WALL_DEF;
@@ -183,8 +186,10 @@ void resetKeDefaultV41() {
 }
 
 namespace {
-constexpr char KUNCI_PROFIL[] = "profil_v1";
-constexpr uint32_t VERSI_PROFIL = 1;
+constexpr char KUNCI_PROFIL_V1[] = "profil_v1";
+constexpr uint32_t VERSI_PROFIL_V1 = 1;
+constexpr char KUNCI_PROFIL[] = "profil_v2";
+constexpr uint32_t VERSI_PROFIL = 2;
 
 template <typename T>
 struct SetelanProfil {
@@ -192,12 +197,12 @@ struct SetelanProfil {
   T& nilai;
 };
 
-// Urutan ini menentukan format profil v1 di flash.
+// Urutan ini menentukan format profil v2 di flash.
 const SetelanProfil<float> pecahan[] = {
   {"pw", POWER_GARIS}, {"bal", BALANS}, {"mkf", MIN_KANAN_FAKTOR},
   {"kp", Kp}, {"kd", Kd}, {"kt", KT}, {"lu", LUAR_TIKUN}, {"dl", DALAM_TIKUN},
   {"kpw", KpWall}, {"kdw", KdWall}, {"spw", setpointWall}, {"bdp", batasDepanWall},
-  {"mdk", MS_DER_KANAN}
+  {"mdk", MS_DER_KANAN}, {"mdl", MS_DER_KIRI}
 };
 const SetelanProfil<int> bulat[] = {
   {"rm", REM_MS}, {"wspd", wallSpeed}, {"tout", avoidOutMs}, {"tpas", avoidPassMs},
@@ -222,6 +227,14 @@ struct DataProfil {
   uint32_t pilihan;
 };
 
+struct DataProfilV1 {
+  uint32_t versi;
+  float pecahan[jumlah(::pecahan) - 1];
+  int32_t bulat[jumlah(::bulat)];
+  int32_t sudut[jumlah(::sudut)];
+  uint32_t pilihan;
+};
+
 bool dataProfilValid(const DataProfil& data) {
   if (data.versi != VERSI_PROFIL || (data.pilihan >> jumlah(pilihan)) != 0) return false;
   for (float nilai : data.pecahan) {
@@ -238,9 +251,10 @@ bool dataProfilValid(const DataProfil& data) {
 
 bool bacaProfilLama(Preferences& p, DataProfil& data) {
   data.versi = VERSI_PROFIL;
-  for (size_t i = 0; i < jumlah(pecahan); ++i) {
+  for (size_t i = 0; i < jumlah(pecahan) - 1; ++i) {
     data.pecahan[i] = p.getFloat(pecahan[i].key, NAN);
   }
+  data.pecahan[jumlah(pecahan) - 1] = p.isKey("mdl") ? p.getFloat("mdl", NAN) : data.pecahan[jumlah(pecahan) - 2];
   for (size_t i = 0; i < jumlah(bulat); ++i) {
     data.bulat[i] = p.getInt(bulat[i].key, INT32_MIN);
   }
@@ -272,6 +286,19 @@ StatusProfil bacaProfil(char slot, DataProfil& data) {
     const bool valid = p.getBytes(KUNCI_PROFIL, &data, sizeof(data)) == sizeof(data) &&
                        dataProfilValid(data);
     status = valid ? StatusProfil::Tersimpan : StatusProfil::Rusak;
+  } else if (p.isKey(KUNCI_PROFIL_V1)) {
+    DataProfilV1 v1{};
+    if (p.getBytes(KUNCI_PROFIL_V1, &v1, sizeof(v1)) == sizeof(v1) && v1.versi == VERSI_PROFIL_V1) {
+      data.versi = VERSI_PROFIL;
+      for (size_t i = 0; i < jumlah(v1.pecahan); ++i) data.pecahan[i] = v1.pecahan[i];
+      data.pecahan[jumlah(pecahan) - 1] = v1.pecahan[jumlah(v1.pecahan) - 1];
+      for (size_t i = 0; i < jumlah(v1.bulat); ++i) data.bulat[i] = v1.bulat[i];
+      for (size_t i = 0; i < jumlah(v1.sudut); ++i) data.sudut[i] = v1.sudut[i];
+      data.pilihan = v1.pilihan;
+      status = dataProfilValid(data) ? StatusProfil::Tersimpan : StatusProfil::Rusak;
+    } else {
+      status = StatusProfil::Rusak;
+    }
   } else if (adaKunciProfil(p, pecahan) || adaKunciProfil(p, bulat) ||
              adaKunciProfil(p, sudut) || adaKunciProfil(p, pilihan)) {
     status = bacaProfilLama(p, data) ? StatusProfil::Tersimpan : StatusProfil::Rusak;

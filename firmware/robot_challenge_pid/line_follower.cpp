@@ -316,7 +316,7 @@ void prosesIkutiGaris(unsigned long now) {
   // 2. Cek Wall Merah 30cm di depan (hanya saat berada di zona aman/lurus, bukan tikungan tajam)
   bool sedangTikungTajam = (zonaGaris == ZONA_LEPAS_KIRI || zonaGaris == ZONA_LEPAS_KANAN);
   if (!sedangTikungTajam && cekObstacleDepan(now)) {
-    stopR();
+    remR();
     hitDepan         = 0;
     avoidLineLeft    = false;
     avoidCorners     = 0;
