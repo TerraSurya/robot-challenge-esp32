@@ -10,9 +10,10 @@ void muatSemuaDariFlash();
 void resetKeDefaultV41();
 
 // Manajemen Profil A / B / C di NVS terpisah
-bool profilAda(char slot);
-void simpanProfil(char slot);
-void muatProfil(char slot);
-void hapusProfil(char slot);
+enum class StatusProfil : uint8_t { Kosong, Tersimpan, Rusak };
+StatusProfil statusProfil(char slot);
+bool simpanProfil(char slot);
+bool muatProfil(char slot);
+bool hapusProfil(char slot);
 
 #endif

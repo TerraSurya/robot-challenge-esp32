@@ -73,7 +73,7 @@ static void handleConfig() {
     pushKotakMs, mundurGanjilMs, MS_DER_KANAN,
     belokCabangGanjil ? 1 : 0, stopDiFinish ? 1 : 0,
     sudutKeluarWall, sudutSejajarWall, sudutKembaliWall,
-    profilAda('A') ? 1 : 0, profilAda('B') ? 1 : 0, profilAda('C') ? 1 : 0
+    (int)statusProfil('A'), (int)statusProfil('B'), (int)statusProfil('C')
   );
   webServer.send(200, "application/json", json);
 }
@@ -199,13 +199,16 @@ static void handleCmd() {
 }
 
 static void handleProfile() {
-  String a = webServer.arg("a");
-  String s = webServer.arg("s");
-  char slot = (s.length() > 0) ? s.charAt(0) : 'A';
-  if      (a == "save")  simpanProfil(slot);
-  else if (a == "load")  muatProfil(slot);
-  else if (a == "clear") hapusProfil(slot);
-  sendCmdAckJson();
+  const String action = webServer.arg("a");
+  const String slotArg = webServer.arg("s");
+  const char slot = slotArg.length() == 1 ? slotArg.charAt(0) : '\0';
+  if (action == "save") sendCmdAckJson(simpanProfil(slot));
+  else if (action == "load") sendCmdAckJson(muatProfil(slot));
+  else if (action == "clear") sendCmdAckJson(hapusProfil(slot));
+  else {
+    setLastMsg("Perintah profil tidak valid.");
+    sendCmdAckJson(false);
+  }
 }
 
 static void handleManual() {
