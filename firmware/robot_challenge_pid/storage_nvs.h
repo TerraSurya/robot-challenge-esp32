@@ -4,10 +4,10 @@
 #include <Arduino.h>
 
 void initStorageNVS();
-void simpanKalibrasiNVS();
-void simpanSemuaKeFlash();
+bool simpanKalibrasiNVS();
+bool simpanSemuaKeFlash();
 void muatSemuaDariFlash();
-void resetKeDefaultV41();
+bool resetKeDefaultV41();
 
 // Manajemen Profil A / B / C di NVS terpisah
 enum class StatusProfil : uint8_t { Kosong, Tersimpan, Rusak };

@@ -1,4 +1,6 @@
 #include "tuning_test.h"
+#include "advanced_tuning.h"
+#include "line_follower.h"
 #include "mission_fsm.h"
 #include "motor_driver.h"
 #include "sensors.h"
@@ -15,10 +17,12 @@ static int pwmUji;
 static uint8_t sampelWall;
 static bool menungguHitam;
 static bool waktuHitamAktif;
+static bool sudahDiAtasGaris;
 
 bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   const bool ujiHitam = (uji == UjiTuning::TigaSensorMundur || uji == UjiTuning::TigaSensorPutar);
-  if (robotAktif || modeManual || (ujiHitam && !calOK)) return false;
+  if (robotAktif || modeManual || ((ujiHitam || uji == UjiTuning::CariJalur ||
+                                   uji == UjiTuning::SensorFinish) && !calOK)) return false;
 
   jenisUji = uji;
   arahUji = arahKeluar;
@@ -27,10 +31,12 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   durasiUji = 0;
   menungguHitam = ujiHitam;
   waktuHitamAktif = false;
+  sudahDiAtasGaris = false;
   gerakMulai = now;
   sensorWallTerakhir = now - US_MS;
   sampelWall = 0;
   stopR();
+  mulaiMotorWallMaju(now);
 
   switch (uji) {
     case UjiTuning::TigaSensorMundur: durasiUji = mundurGanjilMs; break;
@@ -38,10 +44,12 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
     case UjiTuning::WallBuka:         durasiUji = avoidOutMs; break;
     case UjiTuning::WallLewat:        durasiUji = avoidPassMs; break;
     case UjiTuning::WallKecepatan:    durasiUji = 1000; break;
-    case UjiTuning::WallKeluar:      durasiUji = msSudut(wallSudut1, arahUji); break;
-    case UjiTuning::WallSejajar:     arahUji = -arahKeluar; durasiUji = msSudut(wallSudut2, arahUji); break;
-    case UjiTuning::WallKembali:     arahUji = -arahKeluar; durasiUji = msSudut(wallSudut3, arahUji); break;
+    case UjiTuning::WallKeluar:      durasiUji = msSudutWall(wallSudut1, arahUji); break;
+    case UjiTuning::WallSejajar:     arahUji = -arahKeluar; durasiUji = msSudutWall(wallSudut2, arahUji); break;
+    case UjiTuning::WallKembali:     arahUji = -arahKeluar; durasiUji = msSudutWall(wallSudut3, arahUji); break;
     case UjiTuning::WallJarak:       break;
+    case UjiTuning::CariJalur:      durasiUji = 3000; break;
+    case UjiTuning::SensorFinish:   durasiUji = SIAGA_MAKS_MS; break;
   }
 
   robotAktif = true;
@@ -60,6 +68,44 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
 }
 
 void jalankanUjiTuning(unsigned long now) {
+  if (jenisUji == UjiTuning::CariJalur) {
+    if (now - sensorWallTerakhir >= US_MS) {
+      sensorWallTerakhir = now;
+      updateSensorWall();
+      if (wallTerlaluDekat(sampelWall)) {
+        hentikanRobot(now);
+        setLastMsg("Uji cari garis dihentikan karena Wall dekat.");
+        return;
+      }
+    }
+    if (now - gerakMulai >= durasiUji) {
+      hentikanRobot(now);
+      setLastMsg("Garis belum ditemukan dalam 3 detik.");
+    } else {
+      prosesCariGaris(now, now - gerakMulai);
+      if (stateMisi == ST_IKUTI_GARIS) {
+        hentikanRobot(now);
+        remSampai = 0;
+        setLastMsg("Uji selesai: garis ditemukan.");
+      }
+    }
+    return;
+  }
+  if (jenisUji == UjiTuning::SensorFinish) {
+    float g[3];
+    bacaGelap(g);
+    const bool putih = g[0] < SISI_ON && g[1] < TENGAH_ADA && g[2] < SISI_ON;
+    if (!putih) sudahDiAtasGaris = true;
+    const bool finish = sudahDiAtasGaris && putih;
+    if (finish && !waktuHitamAktif) hitamMulai = now;
+    waktuHitamAktif = finish;
+    const bool terdeteksi = finish && now - hitamMulai >= tuning.finishKonfirmasi;
+    if (terdeteksi || now - gerakMulai >= durasiUji) {
+      hentikanRobot(now);
+      setLastMsg(terdeteksi ? "Uji selesai: sensor membaca finish." : "Uji sensor finish habis.");
+    }
+    return;
+  }
   if (menungguHitam) {
     float g[3];
     bacaGelap(g);
@@ -74,7 +120,7 @@ void jalankanUjiTuning(unsigned long now) {
       setLastMsg("Siaga 3 sensor habis. Tekan Siaga untuk mengulang.");
       return;
     }
-    if (!waktuHitamAktif || now - hitamMulai < SEMUA_HITAM_MS) return;
+    if (!waktuHitamAktif || now - hitamMulai < tuning.tandaKonfirmasi) return;
 
     menungguHitam = false;
     gerakMulai = now;
@@ -85,10 +131,23 @@ void jalankanUjiTuning(unsigned long now) {
   const bool cekJarak = jenisUji == UjiTuning::WallJarak;
   const bool maju = jenisUji == UjiTuning::WallBuka || jenisUji == UjiTuning::WallLewat ||
                     jenisUji == UjiTuning::WallKecepatan;
-  if ((cekJarak || maju) && now - sensorWallTerakhir >= US_MS) {
+  const bool belokWall = jenisUji == UjiTuning::WallKeluar || jenisUji == UjiTuning::WallSejajar ||
+                         jenisUji == UjiTuning::WallKembali;
+  if (belokWall && !motorWallBisaBelok()) {
+    hentikanRobot(now);
+    setLastMsg("Batas PWM minimum motor terlalu tinggi untuk belok Wall halus.");
+    return;
+  }
+  if ((cekJarak || maju || belokWall) && now - sensorWallTerakhir >= US_MS) {
     sensorWallTerakhir = now;
     updateSensorWall();
-    if (distDepan <= ambangJarak) {
+    if (belokWall) {
+      if (wallTerlaluDekat(sampelWall)) {
+        hentikanRobot(now);
+        setLastMsg("Wall terlalu dekat (%.1f cm). Uji dihentikan.", rawDistDepan);
+        return;
+      }
+    } else if (distDepan <= ambangJarak) {
       sampelWall++;
       if (maju || sampelWall >= 3) {
         hentikanRobot(now);
@@ -107,16 +166,21 @@ void jalankanUjiTuning(unsigned long now) {
     }
     return;
   }
-  if (now - gerakMulai >= durasiUji) {
+  const unsigned long elapsed = now - gerakMulai;
+  if (elapsed >= durasiUji) {
     hentikanRobot(now);
     setLastMsg("Uji gerak selesai (%lu ms).", durasiUji);
     return;
   }
 
   if (maju) {
-    setMotorWallHalus(pwmUji, pwmUji, 18.0f);
+    setMotorWallMaju(pwmUji, 0, 0.0f, now);
+  } else if (belokWall) {
+    const int fase = jenisUji == UjiTuning::WallKeluar ? 0 : jenisUji == UjiTuning::WallSejajar ? 1 : 2;
+    setMotorWallMaju(pwmUji, arahUji, bukaanBelokWall(elapsed, durasiUji, fase), now, fase);
   } else if (jenisUji == UjiTuning::TigaSensorMundur) {
-    const int base = max((int)PWM_MIN_GERAK + 14, (int)(SPEED_MAJU * POWER_MANUVER));
+    const int base = tuning.tandaMundurPwm ? tuning.tandaMundurPwm :
+                     max((int)PWM_MIN_GERAK + 14, (int)(SPEED_MAJU * POWER_MANUVER));
     setMotor(-(int)(base * TRIM_KIRI), -(int)(base * TRIM_KANAN));
   } else {
     putarTempat(arahUji);

@@ -22,4 +22,10 @@ unsigned long msSudut(float derajat, int arah);
 
 void setMotorWallHalus(int targetKiri, int targetKanan, float maxStep = 14.0f);
 
+unsigned long msSudutWall(float derajat, int arah);
+float bukaanBelokWall(unsigned long elapsed, unsigned long durasi, int fase = 0);
+bool motorWallBisaBelok();
+void mulaiMotorWallMaju(unsigned long now);
+void setMotorWallMaju(int speed, int arah, float belok, unsigned long now, int fase = 0);
+
 #endif

@@ -4,6 +4,7 @@
 #include "motor_driver.h"
 #include "sensors.h"
 #include "mission_fsm.h"
+#include "advanced_tuning.h"
 
 // ============================================================================
 //     OBSERVER TOPOLOGIS 7-ZONA + COUNTER-STEER PD + EARLY LEAD-SENSOR BRAKE
@@ -316,7 +317,6 @@ void prosesIkutiGaris(unsigned long now) {
   // 2. Cek Wall Merah 30cm di depan (hanya saat berada di zona aman/lurus, bukan tikungan tajam)
   bool sedangTikungTajam = (zonaGaris == ZONA_LEPAS_KIRI || zonaGaris == ZONA_LEPAS_KANAN);
   if (!sedangTikungTajam && cekObstacleDepan(now)) {
-    stopR();
     hitDepan         = 0;
     avoidLineLeft    = false;
     avoidCorners     = 0;
@@ -341,7 +341,7 @@ void prosesIkutiGaris(unsigned long now) {
   //    Algo Ganjil/Genap ditiadakan: Maju x ms -> Mundur y ms -> Mode Pelan Cari Jalur
   if (semuaHitam && now >= tKebalCrossbar) {
     if (hitamPenuhSejak == 0) hitamPenuhSejak = now;
-    if (now - hitamPenuhSejak >= SEMUA_HITAM_MS) {
+    if (now - hitamPenuhSejak >= tuning.tandaKonfirmasi) {
       hitamPenuhSejak = 0;
       hitCount++;
       setLastMsg("Tanda Khusus (#%d): Maju %dms -> Mundur %dms -> Cari Pelan",
@@ -359,7 +359,7 @@ void prosesIkutiGaris(unsigned long now) {
   if (semuaPutih && stopDiFinish && hitCount >= 2 && obstaclePassCount >= 2 &&
       (now - tSelesaiAvoid > 250) && !sedangTikungTajam && dariLurusTengah) {
     if (finishPutihSejak == 0) finishPutihSejak = now;
-    if (now - finishPutihSejak >= 260) {
+    if (now - finishPutihSejak >= tuning.finishKonfirmasi) {
       remR();
       delay(80);
       stopR();
@@ -484,9 +484,9 @@ void prosesCariGaris(unsigned long now, unsigned long elapsed) {
   int arahUtama = (arahTerakhir != 0) ? arahTerakhir : ((arahDriftTerakhir != 0) ? arahDriftTerakhir : 1);
 
   // Siklus Pulse-and-Coast: CARI_ON_MS ON + CARI_OFF_DEKAT / CARI_OFF_HEMAT OFF
-  unsigned long offMs    = (elapsed < 6800UL) ? CARI_OFF_DEKAT : CARI_OFF_HEMAT;
-  unsigned long periodMs = CARI_ON_MS + offMs;
-  bool          pulseOn  = ((elapsed % periodMs) < CARI_ON_MS);
+  unsigned long offMs    = (elapsed < 6800UL) ? tuning.cariOff : tuning.cariHemat;
+  unsigned long periodMs = tuning.cariOn + offMs;
+  bool          pulseOn  = ((elapsed % periodMs) < tuning.cariOn);
 
   unsigned long cyc = elapsed % 6800UL;
   if (cyc < 2400UL) {
@@ -510,8 +510,8 @@ void prosesCariGaris(unsigned long now, unsigned long elapsed) {
   }
 
   // Fase denyut bertenaga (mendapat Kick-Start dari setMotor saat mulai dari diam)
-  int vK = max((int)ceilf(minPwmKiri())  + 8, (int)(PWM_CARI_PULSE * TRIM_KIRI));
-  int vR = max((int)ceilf(minPwmKanan()) + 8, (int)(PWM_CARI_PULSE * TRIM_KANAN));
+  int vK = max((int)ceilf(minPwmKiri())  + 8, (int)(tuning.cariPwm * TRIM_KIRI));
+  int vR = max((int)ceilf(minPwmKanan()) + 8, (int)(tuning.cariPwm * TRIM_KANAN));
 
   if (cyc < 2400UL) {
     // Tahap 1 (0 - 2.4 dtk): Sapu ke arah garis terakhir terlihat

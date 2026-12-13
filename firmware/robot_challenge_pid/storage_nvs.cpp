@@ -1,12 +1,16 @@
 #include "storage_nvs.h"
+#include "advanced_tuning.h"
 #include <Preferences.h>
+#include <esp_partition.h>
 #include <cmath>
 #include "config.h"
 #include "robot_state.h"
 #include "motor_driver.h"
 #include "mission_fsm.h"
 
+static constexpr char NAMA_PARTISI_SETELAN[] = "robot_cfg";
 static Preferences prefs;
+static const char* partisiSetelan = nullptr;
 
 static const char* profNS(char slot) {
   if (slot == 'B' || slot == 'b') return NVS_PROF_B;
@@ -24,55 +28,80 @@ static float bacaSudutWall(Preferences& p, const char* key, const char* keyLama,
   return nilaiDefault;
 }
 
+static void muatKalibrasiNVS() {
+  calOK = prefs.getBool("calOK", true);
+  calW[0] = prefs.getInt("w0", calW[0]); calW[1] = prefs.getInt("w1", calW[1]); calW[2] = prefs.getInt("w2", calW[2]);
+  calB[0] = prefs.getInt("b0", calB[0]); calB[1] = prefs.getInt("b1", calB[1]); calB[2] = prefs.getInt("b2", calB[2]);
+}
+
 void initStorageNVS() {
-  prefs.begin(NVS_MAIN_NS, false);
-  muatSemuaDariFlash();
+  partisiSetelan = esp_partition_find_first(ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_NVS,
+                                          NAMA_PARTISI_SETELAN) ? NAMA_PARTISI_SETELAN : nullptr;
+
+  prefs.begin(NVS_MAIN_NS, false, partisiSetelan);
+  if (partisiSetelan && !prefs.isKey("init")) {
+    prefs.end();
+    prefs.begin(NVS_MAIN_NS, true);
+    muatSemuaDariFlash();
+    prefs.end();
+    prefs.begin(NVS_MAIN_NS, false, partisiSetelan);
+    if (prefs.isKey("calOK")) muatKalibrasiNVS();
+  } else {
+    muatSemuaDariFlash();
+  }
 }
 
-void simpanKalibrasiNVS() {
-  prefs.putBool("calOK", calOK);
-  prefs.putInt("w0", calW[0]); prefs.putInt("w1", calW[1]); prefs.putInt("w2", calW[2]);
-  prefs.putInt("b0", calB[0]); prefs.putInt("b1", calB[1]); prefs.putInt("b2", calB[2]);
+bool simpanKalibrasiNVS() {
+  bool ok = prefs.putBool("calOK", calOK) > 0;
+  for (int i = 0; i < 3; ++i) {
+    const char putih[] = {'w', char('0' + i), '\0'};
+    const char hitam[] = {'b', char('0' + i), '\0'};
+    ok &= prefs.putInt(putih, calW[i]) > 0;
+    ok &= prefs.putInt(hitam, calB[i]) > 0;
+  }
+  return ok;
 }
 
-void simpanSemuaKeFlash() {
-  prefs.putBool("init", true);
-  simpanKalibrasiNVS();
+bool simpanSemuaKeFlash() {
+  bool ok = simpanKalibrasiNVS();
+  ok &= prefs.putFloat("pw", POWER_GARIS) > 0;
+  ok &= prefs.putFloat("bal", BALANS) > 0;
+  ok &= prefs.putFloat("mkf", MIN_KANAN_FAKTOR) > 0;
+  ok &= prefs.putFloat("kp", Kp) > 0;
+  ok &= prefs.putFloat("kd", Kd) > 0;
+  ok &= prefs.putFloat("kt", KT) > 0;
+  ok &= prefs.putBool("mt", MODE_TENGAH) > 0;
+  ok &= prefs.putBool("lr", LURUS_RATA) > 0;
+  ok &= prefs.putFloat("lu", LUAR_TIKUN) > 0;
+  ok &= prefs.putFloat("dl", DALAM_TIKUN) > 0;
+  ok &= prefs.putInt("rm", REM_MS) > 0;
+  ok &= prefs.putFloat("pc", POWER_CARI) > 0;
+  ok &= prefs.putFloat("mdk", MS_DER_KANAN) > 0;
 
-  prefs.putFloat("pw", POWER_GARIS);
-  prefs.putFloat("bal", BALANS);
-  prefs.putFloat("mkf", MIN_KANAN_FAKTOR);
-  prefs.putFloat("kp", Kp);
-  prefs.putFloat("kd", Kd);
-  prefs.putFloat("kt", KT);
-  prefs.putBool("mt", MODE_TENGAH);
-  prefs.putBool("lr", LURUS_RATA);
-  prefs.putFloat("lu", LUAR_TIKUN);
-  prefs.putFloat("dl", DALAM_TIKUN);
-  prefs.putInt("rm", REM_MS);
-  prefs.putFloat("pc", POWER_CARI);
-  prefs.putFloat("mdk", MS_DER_KANAN);
+  ok &= prefs.putInt("wspd", wallSpeed) > 0;
+  ok &= prefs.putFloat("kpw", KpWall) > 0;
+  ok &= prefs.putFloat("kdw", KdWall) > 0;
+  ok &= prefs.putFloat("spw", setpointWall) > 0;
+  ok &= prefs.putFloat("bdp", batasDepanWall) > 0;
+  ok &= prefs.putInt("tbw", durasiBelokWall) > 0;
+  ok &= prefs.putInt("tout", avoidOutMs) > 0;
+  ok &= prefs.putInt("tpas", avoidPassMs) > 0;
+  ok &= prefs.putFloat("ws1", wallSudut1) > 0;
+  ok &= prefs.putFloat("ws2", wallSudut2) > 0;
+  ok &= prefs.putFloat("ws3", wallSudut3) > 0;
 
-  prefs.putInt("wspd", wallSpeed);
-  prefs.putFloat("kpw", KpWall);
-  prefs.putFloat("kdw", KdWall);
-  prefs.putFloat("spw", setpointWall);
-  prefs.putFloat("bdp", batasDepanWall);
-  prefs.putInt("tbw", durasiBelokWall);
-  prefs.putInt("tout", avoidOutMs);
-  prefs.putInt("tpas", avoidPassMs);
-  prefs.putFloat("ws1", wallSudut1);
-  prefs.putFloat("ws2", wallSudut2);
-  prefs.putFloat("ws3", wallSudut3);
+  ok &= prefs.putInt("tpush", pushKotakMs) > 0;
+  ok &= prefs.putInt("tmund", mundurGanjilMs) > 0;
+  ok &= prefs.putBool("bcab", belokCabangGanjil) > 0;
+  ok &= prefs.putBool("sfin", stopDiFinish) > 0;
 
-  prefs.putInt("tpush", pushKotakMs);
-  prefs.putInt("tmund", mundurGanjilMs);
-  prefs.putBool("bcab", belokCabangGanjil);
-  prefs.putBool("sfin", stopDiFinish);
 
-  prefs.putString("ssid", wifiSsid);
-  prefs.putString("pass", wifiPass);
-  setLastMsg("Setelan & kalibrasi tersimpan permanen ke Flash!");
+  ok &= prefs.putString("ssid", wifiSsid) > 0 || (wifiSsid[0] == '\0' && prefs.getString("ssid", "?").length() == 0);
+  ok &= prefs.putString("pass", wifiPass) > 0 || (wifiPass[0] == '\0' && prefs.getString("pass", "?").length() == 0);
+  ok &= tuningValid(tuning) && prefs.putBytes("tuning_v1", &tuning, sizeof(tuning)) == sizeof(tuning);
+  if (ok) ok = prefs.putBool("init", true) > 0;
+  setLastMsg(ok ? "Setelan & kalibrasi tersimpan permanen ke Flash!" : "Gagal menyimpan setelan ke Flash.");
+  return ok;
 }
 
 // Impor kalibrasi perangkat dan Wi-Fi. Parameter gerak mengikuti versi firmware.
@@ -100,6 +129,11 @@ static bool imporSetelanPerangkat() {
 }
 
 void muatSemuaDariFlash() {
+  tuning = TuningLanjutan{};
+  TuningLanjutan lanjutan{};
+  if (prefs.getBytesLength("tuning_v1") == sizeof(lanjutan) &&
+      prefs.getBytes("tuning_v1", &lanjutan, sizeof(lanjutan)) == sizeof(lanjutan) &&
+      tuningValid(lanjutan)) tuning = lanjutan;
   if (!prefs.isKey("init")) {
     if (!imporSetelanPerangkat()) {
       Preferences lf;
@@ -121,9 +155,7 @@ void muatSemuaDariFlash() {
     return;
   }
 
-  calOK             = prefs.getBool("calOK", true);
-  calW[0]           = prefs.getInt("w0", calW[0]); calW[1] = prefs.getInt("w1", calW[1]); calW[2] = prefs.getInt("w2", calW[2]);
-  calB[0]           = prefs.getInt("b0", calB[0]); calB[1] = prefs.getInt("b1", calB[1]); calB[2] = prefs.getInt("b2", calB[2]);
+  muatKalibrasiNVS();
 
   POWER_GARIS       = prefs.getFloat("pw", POWER_DEFAULT);
   BALANS            = prefs.getFloat("bal", BALANS_DEFAULT);
@@ -166,7 +198,8 @@ void muatSemuaDariFlash() {
   hitungTrim();
 }
 
-void resetKeDefaultV41() {
+bool resetKeDefaultV41() {
+  tuning = TuningLanjutan{};
   POWER_GARIS       = POWER_DEFAULT;
   BALANS            = BALANS_DEFAULT;
   MIN_KANAN_FAKTOR  = 1.00f;
@@ -199,16 +232,18 @@ void resetKeDefaultV41() {
   stopDiFinish      = true;
 
   hitungTrim();
-  simpanSemuaKeFlash();
+  const bool tersimpan = simpanSemuaKeFlash();
   resetMisiPenuh();
   bumpConfigRev();
-  setLastMsg("Semua parameter dikembalikan ke standar stabil v41/v42!");
+  if (tersimpan) setLastMsg("Semua parameter dikembalikan ke standar stabil v41/v42!");
+  return tersimpan;
 }
 
 namespace {
 constexpr char KUNCI_PROFIL[] = "profil_v2";
 constexpr char KUNCI_PROFIL_V1[] = "profil_v1";
 constexpr uint32_t VERSI_PROFIL = 2;
+constexpr uint8_t PENANDA_PROFIL_DIHAPUS = 0xd1;
 
 template <typename T>
 struct SetelanProfil {
@@ -250,6 +285,10 @@ struct DataProfilVersi {
 
 using DataProfilV1 = DataProfilVersi<int32_t>;
 using DataProfil = DataProfilVersi<float>;
+struct DataProfilLanjutan {
+  DataProfil dasar;
+  TuningLanjutan lanjutan;
+};
 
 static_assert(sizeof(DataProfilV1) == 96, "Format profil v1 berubah");
 static_assert(sizeof(DataProfil) == 96, "Format profil v2 berubah");
@@ -288,8 +327,16 @@ bool bacaProfilLama(Preferences& p, DataProfil& data) {
   for (size_t i = 0; i < jumlah(pecahan); ++i) {
     data.pecahan[i] = p.getFloat(pecahan[i].key, NAN);
   }
+  // Profil sebelum manuver trapesium belum menyimpan kedua durasi maju.
+  const bool tanpaDurasiWall = !p.isKey("tout") && !p.isKey("tpas");
   for (size_t i = 0; i < jumlah(bulat); ++i) {
-    data.bulat[i] = p.getInt(bulat[i].key, INT32_MIN);
+    const char* key = bulat[i].key;
+    int nilaiDefault = INT32_MIN;
+    if (tanpaDurasiWall) {
+      if (strcmp(key, "tout") == 0) nilaiDefault = AVOID_OUT_MS_DEF;
+      if (strcmp(key, "tpas") == 0) nilaiDefault = AVOID_PASS_MS_DEF;
+    }
+    data.bulat[i] = p.getInt(key, nilaiDefault);
   }
   for (size_t i = 0; i < jumlah(sudut); ++i) {
     data.sudut[i] = bacaSudutWall(p, sudut[i].key, kunciSudutLama[i], sudutDefault[i]);
@@ -310,12 +357,35 @@ bool adaKunciProfil(Preferences& p, const SetelanProfil<T> (&setelan)[N]) {
   return false;
 }
 
-StatusProfil bacaProfil(char slot, DataProfil& data) {
+StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfil = nullptr) {
+  if (tuningProfil) *tuningProfil = TuningLanjutan{};
   const char* ns = profNS(slot);
   Preferences p;
-  if (!ns || !p.begin(ns, true)) return StatusProfil::Kosong;
+  if (!ns) return StatusProfil::Kosong;
+  bool dariPartisiSetelan = false;
+  if (partisiSetelan && p.begin(ns, true, partisiSetelan)) {
+    dariPartisiSetelan = p.isKey(KUNCI_PROFIL);
+    if (!dariPartisiSetelan) p.end();
+  }
+  if (!dariPartisiSetelan && !p.begin(ns, true)) return StatusProfil::Kosong;
+  uint8_t penanda = 0;
+  if (dariPartisiSetelan && p.getBytesLength(KUNCI_PROFIL) == sizeof(penanda) &&
+      p.getBytes(KUNCI_PROFIL, &penanda, sizeof(penanda)) == sizeof(penanda) && penanda == PENANDA_PROFIL_DIHAPUS) {
+    p.end();
+    return StatusProfil::Kosong;
+  }
   StatusProfil status = StatusProfil::Kosong;
-  if (p.isKey(KUNCI_PROFIL)) {
+  if (p.getBytesLength(KUNCI_PROFIL) == sizeof(DataProfilLanjutan)) {
+    DataProfilLanjutan versi{};
+    if (p.getBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi) &&
+        dataProfilValid(versi.dasar) && tuningValid(versi.lanjutan)) {
+      data = versi.dasar;
+      if (tuningProfil) *tuningProfil = versi.lanjutan;
+      status = StatusProfil::Tersimpan;
+    } else {
+      status = StatusProfil::Rusak;
+    }
+  } else if (p.isKey(KUNCI_PROFIL)) {
     const bool valid = p.getBytes(KUNCI_PROFIL, &data, sizeof(data)) == sizeof(data) &&
                        dataProfilValid(data);
     status = valid ? StatusProfil::Tersimpan : StatusProfil::Rusak;
@@ -354,7 +424,7 @@ bool profilRingkasan(char slot, float& pw, float& kp, float& kd) {
 bool simpanProfil(char slot) {
   const char* ns = profNS(slot);
   Preferences p;
-  if (!ns || !p.begin(ns, false)) {
+  if (!ns || !p.begin(ns, false, partisiSetelan)) {
     setLastMsg(ns ? "Penyimpanan profil %c tidak bisa dibuka." : "Slot profil tidak valid.", slot);
     return false;
   }
@@ -366,8 +436,9 @@ bool simpanProfil(char slot) {
   for (size_t i = 0; i < jumlah(sudut); ++i) data.sudut[i] = sudut[i].nilai;
   for (size_t i = 0; i < jumlah(pilihan); ++i) data.pilihan |= uint32_t(pilihan[i].nilai) << i;
 
-  const bool ok = dataProfilValid(data) &&
-                  p.putBytes(KUNCI_PROFIL, &data, sizeof(data)) == sizeof(data);
+  const DataProfilLanjutan versi{data, tuning};
+  const bool ok = dataProfilValid(data) && tuningValid(tuning) &&
+                  p.putBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi);
   p.end();
   if (ok) bumpConfigRev();
   setLastMsg(ok ? "Profil %c disimpan ke Flash!" : "Gagal menyimpan profil %c. Periksa ruang Flash.", slot);
@@ -380,7 +451,8 @@ bool muatProfil(char slot) {
     return false;
   }
   DataProfil data{};
-  const StatusProfil status = bacaProfil(slot, data);
+  TuningLanjutan tuningProfil{};
+  const StatusProfil status = bacaProfil(slot, data, &tuningProfil);
   if (status != StatusProfil::Tersimpan) {
     setLastMsg(status == StatusProfil::Rusak ? "Profil %c rusak. Simpan ulang setelan ke slot ini."
                                             : "Profil %c belum tersimpan.", slot);
@@ -392,6 +464,7 @@ bool muatProfil(char slot) {
   for (size_t i = 0; i < jumlah(sudut); ++i) sudut[i].nilai = constrain(data.sudut[i], 30.0f, 135.0f);
   for (size_t i = 0; i < jumlah(pilihan); ++i) pilihan[i].nilai = (data.pilihan & (1U << i)) != 0;
   wallSpeed = constrain(wallSpeed, PWM_MIN_GERAK + 4, 160);
+  tuning = tuningValid(tuningProfil) ? tuningProfil : TuningLanjutan{};
   hitungTrim();
   bumpConfigRev();
   setLastMsg("Profil %c dimuat ke setelan aktif.", slot);
@@ -401,11 +474,14 @@ bool muatProfil(char slot) {
 bool hapusProfil(char slot) {
   const char* ns = profNS(slot);
   Preferences p;
-  if (!ns || !p.begin(ns, false)) {
+  if (!ns || !p.begin(ns, false, partisiSetelan)) {
     setLastMsg(ns ? "Penyimpanan profil %c tidak bisa dibuka." : "Slot profil tidak valid.", slot);
     return false;
   }
-  const bool ok = p.clear();
+  // Simpan penanda agar profil lama di partisi asal tidak muncul kembali.
+  const bool ok = partisiSetelan
+      ? p.putBytes(KUNCI_PROFIL, &PENANDA_PROFIL_DIHAPUS, sizeof(PENANDA_PROFIL_DIHAPUS)) == sizeof(PENANDA_PROFIL_DIHAPUS)
+      : p.clear();
   p.end();
   if (ok) bumpConfigRev();
   setLastMsg(ok ? "Profil %c dihapus." : "Gagal menghapus profil %c.", slot);

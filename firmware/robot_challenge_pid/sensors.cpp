@@ -146,3 +146,13 @@ void updateSensorWall() {
   distKiri = 999.0f;
   lastValidKiri = 999.0f;
 }
+
+
+bool wallTerlaluDekat(uint8_t& sampelDekat) {
+  if (rawDistDepan > 0.5f && rawDistDepan <= 13.0f) {
+    if (sampelDekat < 2) ++sampelDekat;
+  } else {
+    sampelDekat = 0;
+  }
+  return sampelDekat >= 2;
+}

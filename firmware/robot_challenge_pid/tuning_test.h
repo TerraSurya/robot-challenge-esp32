@@ -4,7 +4,7 @@
 #include <Arduino.h>
 
 enum class UjiTuning {
-  TigaSensorMundur, TigaSensorPutar,
+  TigaSensorMundur, TigaSensorPutar, CariJalur, SensorFinish,
   WallJarak, WallBuka, WallLewat, WallKecepatan, WallKeluar, WallSejajar, WallKembali
 };
 

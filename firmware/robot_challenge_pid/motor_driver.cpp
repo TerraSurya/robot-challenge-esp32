@@ -1,4 +1,5 @@
 #include "motor_driver.h"
+#include "advanced_tuning.h"
 #include "config.h"
 #include "robot_state.h"
 
@@ -56,7 +57,7 @@ static int zonaMati(int v, float minP) {
 //    TIDAK saat balik arah aktif agar bodi tidak menyentak/berosilasi (anti gedek-gedek)
 static int olahAntiMacetRoda(int cmdSigned, float minP, int8_t &prevDir,
                              unsigned long &kickUntil, unsigned long &deadUntil,
-                             unsigned long now, bool &outMaju) {
+                             unsigned long now, bool &outMaju, bool pakaiKickStart) {
   int mag = zonaMati(cmdSigned, minP);
   if (mag == 0) {
     prevDir   = 0;
@@ -72,7 +73,7 @@ static int olahAntiMacetRoda(int cmdSigned, float minP, int8_t &prevDir,
     kickUntil = 0;
     prevDir   = dir;
   } else if (prevDir == 0) {
-    kickUntil = now + KICK_START_MS;
+    kickUntil = pakaiKickStart ? now + KICK_START_MS : 0;
     deadUntil = 0;
     prevDir   = dir;
   }
@@ -111,7 +112,7 @@ void hitungTrim() {
 float minPwmKiri()  { return (float)PWM_MIN_GERAK; }
 float minPwmKanan() { return PWM_MIN_GERAK * (TRIM_KANAN / TRIM_KIRI) * MIN_KANAN_FAKTOR; }
 
-void setMotor(int kiri, int kanan) {
+static void setMotorInternal(int kiri, int kanan, bool pakaiKickStart) {
   if (!robotAktif && !modeManual) {
     resetStateAntiMacet();
     pwmKiri(0); pwmKanan(0);
@@ -120,8 +121,8 @@ void setMotor(int kiri, int kanan) {
   }
   unsigned long now = millis();
   bool majuL = true, majuR = true;
-  int magL = olahAntiMacetRoda(kiri,  minPwmKiri(),  prevDirL, kickUntilL, deadUntilL, now, majuL);
-  int magR = olahAntiMacetRoda(kanan, minPwmKanan(), prevDirR, kickUntilR, deadUntilR, now, majuR);
+  int magL = olahAntiMacetRoda(kiri,  minPwmKiri(),  prevDirL, kickUntilL, deadUntilL, now, majuL, pakaiKickStart);
+  int magR = olahAntiMacetRoda(kanan, minPwmKanan(), prevDirR, kickUntilR, deadUntilR, now, majuR, pakaiKickStart);
 
   if (magL == 0) pwmKiri(0);
   if (magR == 0) pwmKanan(0);
@@ -131,6 +132,10 @@ void setMotor(int kiri, int kanan) {
   lastPwmR = majuR ? magR : -magR;
   pwmKiri(magL);
   pwmKanan(magR);
+}
+
+void setMotor(int kiri, int kanan) {
+  setMotorInternal(kiri, kanan, true);
 }
 
 void remR() {
@@ -164,7 +169,7 @@ void lepasMotorManual() {
 
 void terapkan(float s, float power) {
   float a = constrain(fabs(s), 0.0f, OUT_MAKS);
-  float scale = (a < LURUS_MIN) ? 1.0f : constrain(1.0f - SLOW_TIKUNG * a, SKALA_MIN, 1.0f);
+  float scale = (a < LURUS_MIN) ? 1.0f : constrain(1.0f - tuning.tikungLambat * 0.01f * a, SKALA_MIN, 1.0f);
   float base = SPEED_MAJU * power * scale;
   float mL = 1.0f, mR = 1.0f;
   if (a >= LURUS_MIN) {
@@ -259,4 +264,56 @@ void setMotorWallHalus(int targetKiri, int targetKanan, float maxStep) {
   kananMaju(true);
   pwmKiri(lastPwmL);
   pwmKanan(lastPwmR);
+}
+
+
+unsigned long msSudutWall(float derajat, int arah) {
+  // Kalibrasi awal. Perubahan arah dengan dua roda maju lebih lambat.
+  return msSudut(derajat * (arah < 0 ? tuning.wallKiri : tuning.wallKanan) / 100.0f, arah);
+}
+
+float bukaanBelokWall(unsigned long elapsed, unsigned long durasi, int fase) {
+  if (elapsed >= durasi) return 0.0f;
+  const unsigned long masuk = min((unsigned long)tuning.wall[fase][2], durasi / 2);
+  const unsigned long keluar = min((unsigned long)tuning.wall[fase][3], durasi / 2);
+  if (!masuk || !keluar) return 0.0f;
+  const float x = min(1.0f, min((float)elapsed / masuk, (float)(durasi - elapsed) / keluar));
+  return x * x * (3.0f - 2.0f * x);
+}
+
+static unsigned long tMotorWall;
+
+static int pwmMinimumWall() {
+  return (int)ceilf(max(ceilf(minPwmKiri()) / TRIM_KIRI, ceilf(minPwmKanan()) / TRIM_KANAN));
+}
+
+bool motorWallBisaBelok() {
+  const int minimum = pwmMinimumWall();
+  for (const auto& fase : tuning.wall) if (minimum > fase[1] - 4) return false;
+  return true;
+}
+
+void mulaiMotorWallMaju(unsigned long now) {
+  pwmWallL = max(0, lastPwmL);
+  pwmWallR = max(0, lastPwmR);
+  tMotorWall = now;
+}
+
+void setMotorWallMaju(int speed, int arah, float belok, unsigned long now, int fase) {
+  if (!robotAktif) { stopR(); return; }
+  if (arah != 0 && !motorWallBisaBelok()) { stopR(); return; }
+  const int minimum = pwmMinimumWall();
+  const auto& kurva = tuning.wall[fase];
+  const int base = max(minimum, arah == 0 ? speed : min(speed, (int)kurva[1]));
+  const int dalam = max(minimum, (int)lroundf(base + ((int)kurva[0] - base) * belok));
+  const int luar = (int)lroundf(base + ((int)kurva[1] - base) * belok);
+  const float minL = ceilf(minPwmKiri());
+  const float minR = ceilf(minPwmKanan());
+  const float targetL = max(minL, (arah < 0 ? dalam : arah > 0 ? luar : base) * TRIM_KIRI);
+  const float targetR = max(minR, (arah > 0 ? dalam : arah < 0 ? luar : base) * TRIM_KANAN);
+  const float maxStep = 0.20f * min(40UL, now - tMotorWall);
+  tMotorWall = now;
+  pwmWallL = max(minL, pwmWallL + constrain(targetL - pwmWallL, -maxStep, maxStep));
+  pwmWallR = max(minR, pwmWallR + constrain(targetR - pwmWallR, -maxStep, maxStep));
+  setMotorInternal((int)lroundf(pwmWallL), (int)lroundf(pwmWallR), false);
 }

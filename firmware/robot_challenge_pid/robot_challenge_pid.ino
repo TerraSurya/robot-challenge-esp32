@@ -13,6 +13,7 @@
 #include "sensors.h"
 #include "line_follower.h"
 #include "mission_fsm.h"
+#include "mission_editor.h"
 #include "storage_nvs.h"
 #include "serial_cli.h"
 #include "wifi_portal.h"
@@ -24,6 +25,7 @@ void setup() {
   initMotorDriver();
   initSensors();
   initStorageNVS();
+  muatRancanganMisi();
 
   Serial.println(F("\n========================================================"));
   Serial.println(F(" Robot Challenge Hybrid (Modular v42 Stable) Siap!"));
@@ -42,6 +44,8 @@ void loop() {
 
   if (jalankanManual(now)) {
     // Perintah manual memegang kendali motor selama tombol ditahan.
+  } else if (robotAktif && rancanganMisiAktif()) {
+    jalankanRancanganMisi(now);
   } else if (robotAktif) {
     jalankanMisi(now);
   } else {

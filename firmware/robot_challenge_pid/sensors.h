@@ -21,5 +21,6 @@ float bacaJarak(int trig, int echo, unsigned long timeoutUs);
 float bacaJarakEMA(int trig, int echo, float prevVal, unsigned long timeoutUs);
 bool  cekObstacleDepan(unsigned long now);
 void  updateSensorWall();
+bool wallTerlaluDekat(uint8_t& sampelDekat);
 
 #endif

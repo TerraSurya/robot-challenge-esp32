@@ -80,6 +80,17 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   .mhd{display:flex;justify-content:space-between;align-items:center;padding-bottom:8px;border-bottom:1px solid var(--bd)}
   .msec{background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:9px 11px}
   .msec b{color:var(--tx)}
+  .hd{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0}
+  .mission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
+  .mission-grid label{display:grid;gap:4px}
+  .mission-grid input,.mission-grid select{width:100%;min-height:36px}
+  .advanced-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin:10px 0}
+  .advanced-field{padding:10px;border:1px solid var(--bd);border-radius:8px}
+  .advanced-field .sub{margin:5px 0;line-height:1.45}
+  .advanced-field label{font-weight:600}
+  .mission-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+  .run-table{width:100%;border-collapse:collapse;text-align:left}
+  .run-table td,.run-table th{padding:6px;border-bottom:1px solid var(--bd)}
 </style></head><body><div class="wrap">
 
   <!-- HEADER STATUS & KONEKSI -->
@@ -95,6 +106,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     <div style="display:flex;align-items:center;gap:7px">
       <button class="info-btn" onclick="openInfo(true)" title="Panduan Tuning">i</button>
       <button id="btnRun" class="btn-run" onclick="toggleRun()">START</button>
+      <button class="btn no" onclick="stopManual()">STOP</button>
     </div>
   </div>
 
@@ -205,12 +217,19 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     <button class="btn" style="padding:5px 10px;font-size:11.5px" onclick="cmd('rmisi')">↺ Ulang Misi (0)</button>
   </div>
 
-  <!-- NAVIGASI 4 TAB -->
+  <nav class="tabs" aria-label="Navigasi utama">
+    <button id="navControl" class="tab" onclick="tab(8)">Kendali</button>
+    <button id="navTuning" class="tab" onclick="tab(1)">Tuning</button>
+    <button id="navMission" class="tab" onclick="tab(5)">Editor Misi</button>
+    <button id="navProfiles" class="tab" onclick="tab(4)">Profil &amp; Riwayat</button>
+  </nav>
   <div class="tabs">
-    <button id="tb1" class="tab act" onclick="tab(1)">1. Awal & Lurus</button>
-    <button id="tb2" class="tab" onclick="tab(2)">2. Tikungan</button>
-    <button id="tb3" class="tab" onclick="tab(3)">3. Misi & Wall</button>
-    <button id="tb4" class="tab" onclick="tab(4)">4. Profil/Manual</button>
+    <button id="tb1" class="tab" onclick="tab(1)">Awal &amp; Lurus</button>
+    <button id="tb2" class="tab" onclick="tab(2)">Tikungan</button>
+    <button id="tb3" class="tab" onclick="tab(3)">Tanda &amp; Wall</button>
+    <button id="tb4" class="tab" onclick="tab(4)">Profil</button>
+    <button id="tb6" class="tab" onclick="tab(6)">Riwayat Run</button>
+    <button id="tb7" class="tab" onclick="tab(7)">Lanjutan</button>
   </div>
 
   <!-- TAB 1: WIZARD PERSIAPAN & LURUS STABIL -->
@@ -338,8 +357,8 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     </div>
     <div class="card">
       <div class="lbl" style="margin-bottom:6px;color:var(--wn)">🧱 Pengaturan Hindar Wall Merah (30 cm)</div>
-      <div class="sub" style="margin-bottom:8px">Pola Kotak 90°: <b>Belok 90° Keluar → Maju → Belok 90° Sejajar → Maju → Belok 90° Kembali → Maju Cari Garis</b>.</div>
-      <p class="sub">Tekan Run saat STOP. Uji jarak memakai ambang dasar saat robot diam. Sudut dihitung dari durasi putar. Ukur hasil gerak langsung di lantai.</p>
+      <div class="sub" style="margin-bottom:8px"><b>Belok keluar → Maju → Belok sejajar → Maju → Belok kembali ke garis</b>. Kedua roda tetap maju saat belok.</div>
+      <p class="sub">Tekan Run saat STOP. Uji jarak memakai ambang dasar saat robot diam. Sudut adalah perkiraan dari durasi belok. Uji tiap sudut di lantai sebelum Tes Hindar penuh.</p>
       <label class="row"><span class="lbl">Arah keluar untuk uji sudut</span>
         <select id="wallDir"><option value="l">Kiri (Start)</option><option value="r">Kanan (Balik)</option></select>
       </label>
@@ -366,7 +385,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
       <input id="ws3" type="range" min="30" max="135" step="5" oninput="sp('ws3',this.value)">
       <div class="opt-note wn">
         <b>💡 Tips Tuning Sudut &amp; Durasi Wall:</b><br>
-        • Default ketiga sudut adalah <b>90°</b>. Jika baterai lemah dan putaran kurang dari 90°, naikkan ke <b>95–110°</b> (atau jika kebablasan, turunkan ke <b>75–85°</b>).<br>
+        • Jika arah robot kurang berbelok saat Run, naikkan sudut sedikit. Turunkan sudut bila robot kebablasan.<br>
         • Sesuaikan <b>Durasi Maju 1 (tout)</b> agar jarak aman dari sisi kotak, dan <b>Durasi Maju 2 (tpas)</b> agar bodi belakang melewati kotak 30cm sebelum belok ke-3.
       </div>
 
@@ -382,8 +401,8 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <button class="btn" onclick="cmd('tes_av_r')">🧪 Tes Hindar Kanan (Balik)</button>
       </div>
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Ingin menguji langsung pola 90° untuk menghindari Wall arah berangkat (Kiri) atau pulang (Kanan) tanpa menunggu sensor ultrasonik.<br>
-        <b>💡 Sebaiknya:</b> Tekan setelah mengubah `tout` atau `tpas` untuk melihat hasil putarannya langsung.
+        <b>📌 Dipakai ketika:</b> Uji urutan lengkap arah berangkat (Kiri) atau pulang (Kanan). Robot langsung mulai bergerak.<br>
+        <b>💡 Sebaiknya:</b> Tekan setelah mengubah `tout` atau `tpas` untuk melihat lintasannya langsung.
       </div>
     </div>
 
@@ -434,6 +453,8 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
       </div>
     </div>
 
+  </div>
+  <div id="pn8" class="ctrl hide">
     <div class="card">
       <div class="row">
         <span class="lbl">🕹 Uji Gerak Manual</span>
@@ -445,6 +466,39 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <div></div><button class="gbtn" data-m="rev" aria-label="Mundur">▼</button><div></div>
       </div>
       <div class="sub" style="text-align:center">Tahan arah untuk mengambil alih. Lepas untuk melanjutkan Auto jika sedang berjalan. Tombol ■ menghentikan robot.</div>
+    </div>
+  </div>
+
+  <div id="pn5" class="ctrl hide">
+    <div class="card">
+      <div class="row"><b>Editor Misi</b><span id="missionStatus" class="pill">Belum dimuat</span></div>
+      <p class="sub">Susun aksi dan syarat selesai. Terapkan saat STOP.</p>
+      <div class="mission-actions">
+        <button class="btn" onclick="loadMission()">Muat tersimpan</button>
+        <button class="btn" onclick="templateMission()">Templat latihan</button>
+        <button class="btn" onclick="addMissionStep()">Tambah langkah</button>
+      </div>
+      <div id="missionSteps"></div>
+      <div class="mission-actions">
+        <button class="btn pri" onclick="applyMission()">Terapkan &amp; simpan</button>
+        <button class="btn" onclick="if(!missionEdited)cmd('start_mission');else showToast('Terapkan draf terlebih dahulu.',false)">Jalankan misi tersimpan</button>
+      </div>
+    </div>
+  </div>
+  <div id="pn6" class="ctrl hide">
+    <div class="card">
+      <b>Riwayat Run terakhir</b>
+      <p id="runResult" class="sub">Belum ada Run.</p>
+      <div style="overflow:auto"><table class="run-table"><thead><tr><th>Waktu</th><th>Fase</th><th>PWM Kiri/Kanan</th><th>Depan</th></tr></thead>
+      <tbody id="runSamples"></tbody></table></div>
+    </div>
+  </div>
+
+  <div id="pn7" class="ctrl hide">
+    <div class="card">
+      <div class="row"><b>Tuning per mode</b><span id="advancedStatus" class="pill">Belum dimuat</span></div>
+      <p class="sub">Ubah angka saat STOP. Tombol Terapkan mengubah setelan aktif.</p>
+      <div id="advancedGroups"></div>
     </div>
   </div>
 
@@ -536,12 +590,185 @@ function showToast(txt, ok=true){
 }
 
 function tab(n){
-  for(let i=1;i<=4;i++){
-    document.getElementById('tb'+i).classList.toggle('act',i===n);
+  const kelompok=n===8?'Control':n===5?'Mission':n===4||n===6?'Profiles':'Tuning';
+  for(const menu of ['Control','Tuning','Mission','Profiles']){
+    const el=document.getElementById('nav'+menu);
+    el.classList.toggle('act',menu===kelompok);
+    if(menu===kelompok) el.setAttribute('aria-current','page'); else el.removeAttribute('aria-current');
+  }
+  for(let i=1;i<=8;i++){
+    const button=document.getElementById('tb'+i);
+    if(button){
+      button.classList.toggle('act',i===n);
+      button.hidden=(i===4||i===6)?kelompok!=='Profiles':kelompok!=='Tuning';
+    }
     document.getElementById('pn'+i).classList.toggle('hide',i!==n);
   }
   document.getElementById('gTitle').innerHTML='🩺 Panduan Cepat (Tab '+n+') <span>▾</span>';
-  document.getElementById('gList').innerHTML=GUIDES[n].map(x=>'<li>'+x+'</li>').join('');
+  document.getElementById('gList').innerHTML=(GUIDES[n]||[]).map(x=>'<li>'+x+'</li>').join('');
+  if(n===5 && !missionLoaded && !missionEdited) loadMission();
+  if(n===6) loadRunHistory();
+  if(n===7) loadAdvanced();
+}
+
+function wallFields(fase){
+  return [
+    ['wi'+fase,'Roda dalam','PWM',62,100,'Target PWM roda di sisi dalam busur. Turunkan untuk memperketat belokan. Naikkan bila roda dalam tersendat atau belokan terlalu rapat.'],
+    ['wo'+fase,'Roda luar','PWM',66,120,'Target PWM roda di sisi luar busur. Naikkan bila robot kurang berbelok. Turunkan bila geraknya terlalu cepat. Nilainya harus minimal 4 PWM di atas roda dalam.'],
+    ['we'+fase,'Ramp masuk','ms',40,800,'Waktu membentuk selisih PWM saat mulai belok. Naikkan bila awal belok menyentak. Turunkan bila robot terlambat mulai membelok.'],
+    ['wx'+fase,'Ramp keluar','ms',40,800,'Waktu mengurangi selisih PWM menjelang lurus. Naikkan bila robot tersentak saat keluar. Turunkan bila belokan melemah terlalu dini.']
+  ];
+}
+const advancedGroups=[
+  ['Wall · Belok keluar','Atur busur pertama untuk menjauh dari halangan. Kedua roda tetap maju.',wallFields(1),'uji_ws1','Run belok keluar'],
+  ['Wall · Sejajar','Atur busur kedua supaya badan robot sejajar dengan sisi Wall.',wallFields(2),'uji_ws2','Run belok sejajar'],
+  ['Wall · Kembali','Atur busur kembali ke garis. Jika robot menyeberangi garis, cek fase ini sebelum mengubah fase keluar.',wallFields(3),'uji_ws3','Run belok kembali'],
+  ['Wall · Kalibrasi','Faktor ini mengubah lama belok. Sudut di layar adalah target perkiraan dari durasi.',[
+    ['wcl','Faktor durasi kiri','%',100,800,'Berlaku saat robot benar-benar membelok ke kiri. Naikkan jika sudut kiri kurang dan turunkan jika kebablasan.'],
+    ['wcr','Faktor durasi kanan','%',100,800,'Berlaku saat robot benar-benar membelok ke kanan, termasuk fase sejajar pada Tes Hindar Kiri. Naikkan jika sudutnya kurang.']]],
+  ['Ikuti garis & Tikungan','Pengaturan ini bekerja saat robot mengikuti garis. Tes lurus membantu mengecek balans roda.',[
+    ['slow','Pengurangan kecepatan saat belok','%',0,45,'Naikkan bila robot terlalu cepat masuk tikungan dan keluar garis. Turunkan bila robot melambat berlebihan.']], 'teslurus','Tes lurus'],
+  ['Cari garis','Saat garis hilang, robot mencari dengan pulsa motor yang diselingi jeda.',[
+    ['cp','PWM cari','PWM',62,145,'Besarnya tenaga setiap pulsa. Naikkan bila motor tidak bergerak. Turunkan bila robot meloncat terlalu jauh.'],
+    ['con','Durasi pulsa','ms',30,500,'Berapa lama motor bergerak pada setiap pulsa. Pendekkan untuk koreksi kecil. Panjangkan bila robot perlu menyapu area lebih luas.'],
+    ['coff','Jeda awal','ms',30,800,'Waktu antara pulsa di awal pencarian. Pendekkan agar robot lebih responsif. Panjangkan agar geraknya lebih tenang.'],
+    ['ceco','Jeda hemat','ms',30,1000,'Jeda setelah pencarian berlangsung sekitar 6,8 detik. Panjangkan untuk mengurangi frekuensi pulsa.']], 'uji_cari','Run cari garis'],
+  ['Tanda khusus','Uji mundur menunggu ketiga sensor mendeteksi hitam sebelum motor bergerak.',[
+    ['blackms','Konfirmasi hitam','ms',30,1000,'Lama tiga sensor harus membaca hitam terus-menerus. Naikkan bila noda sering memicu aksi. Turunkan bila tanda asli sering terlewat.'],
+    ['revpwm','PWM mundur','PWM',0,150,'Tenaga mundur setelah tanda terbaca. Isi 0 untuk otomatis, atau 58–150 untuk override. Turunkan bila mundur terasa menyentak.']], 'uji_mundur','Run mundur'],
+  ['Finish','Untuk uji sensor, geser robot dari garis ke area putih dengan tangan.',[
+    ['finms','Konfirmasi putih','ms',80,1800,'Lama tiga sensor harus membaca putih. Naikkan bila robot berhenti di celah putih pendek. Turunkan bila terlambat berhenti di finish.']], 'uji_finish','Uji sensor finish'],
+  ['Manual','Uji dari D-pad di Kendali. Untuk PWM, 0 memakai nilai otomatis.',[
+    ['mf','PWM maju','PWM',0,160,'Isi 0 atau 58–160. Turunkan untuk kontrol maju yang lebih pelan.'],
+    ['mr','PWM mundur','PWM',0,160,'Isi 0 atau 58–160. Atur terpisah bila tenaga mundur terasa berbeda dari maju.'],
+    ['mtu','PWM putar','PWM',0,160,'Isi 0 atau 58–160. Turunkan bila putaran D-pad terlalu cepat.'],
+    ['mramp','Ramp manual','ms',0,800,'Waktu perubahan perintah motor. Naikkan agar mulai bergerak lebih halus. Nilai 0 menerapkan perintah PWM langsung.'],
+    ['mtime','Batas waktu D-pad','ms',500,1200,'Lama menunggu perintah sebelum kendali Manual dilepas. Jika Manual mengambil alih misi otomatis, misi itu berlanjut setelah Manual dilepas. Gunakan STOP untuk menghentikan semuanya.']]]
+];
+async function loadAdvanced(){
+  const status=document.getElementById('advancedStatus');
+  try{
+    const data=await fetchJSON('/advanced',{},2000);
+    document.getElementById('advancedGroups').innerHTML='<label>Arah uji Wall <select onchange="document.getElementById(\'wallDir\').value=this.value"><option value="l">Kiri</option><option value="r">Kanan</option></select></label>'+
+      advancedGroups.map(([title,summary,fields,run,runLabel])=>'<details><summary>'+title+'</summary><p class="sub">'+summary+'</p>'+
+        '<div class="mission-grid advanced-fields">'+fields.map(([id,label,unit,min,max,help])=>
+          '<div class="advanced-field"><label for="adv_'+id+'">'+label+' ('+unit+')</label>'+
+          '<p class="sub" id="tip_'+id+'">'+help+' Rentang '+min+'–'+max+' '+unit+'.</p>'+
+          '<input id="adv_'+id+'" type="number" step="1" min="'+min+'" max="'+max+'" aria-describedby="tip_'+id+'" value="'+Number(data[id])+'">'+
+          '<button class="btn" aria-label="Terapkan '+label+'" onclick="applyAdvanced(\''+id+'\')">Terapkan</button></div>').join('')+
+        '</div>'+(run?'<button class="btn pri" onclick="cmd(\''+run+'\')">'+runLabel+'</button>':'')+'</details>').join('');
+    document.querySelector('#advancedGroups select').value=document.getElementById('wallDir').value;
+    status.textContent='Setelan aktif';
+  }catch(e){status.textContent='Belum terkonfirmasi';}
+}
+async function applyAdvanced(key){
+  if(busyReq||isRun)return showToast('Robot harus STOP.',false);
+  const input=document.getElementById('adv_'+key);
+  if(!input.value || !input.reportValidity())return;
+  busyReq=true;
+  try{
+    const result=await fetchJSON('/advanced?k='+encodeURIComponent(key)+'&v='+encodeURIComponent(input.value),{method:'POST',headers:{'X-Robot-Editor':'1'}},2000);
+    showToast(result.msg,result.ok);
+    if(result.ok) document.getElementById('advancedStatus').textContent='Diterapkan';
+  }catch(e){showToast('Setelan belum terkonfirmasi.',false);}
+  finally{busyReq=false;}
+}
+
+const missionActions=['Ikuti garis','Cari garis','Hindar Wall penuh','Belok Wall','Dorong','Mundur','Putar 180°','Selesai','Buka jalur Wall','Lewati Wall'];
+const missionConditions=['Durasi (ms)','Jarak depan (cm)','3 sensor hitam (ms)','3 sensor putih (ms)'];
+let missionDraft=[], missionLoaded=false, missionEdited=false;
+function editMission(){
+  missionEdited=true;
+  document.getElementById('missionStatus').textContent='Draf';
+  renderMission();
+}
+function renderMission(){
+  const options=(names,v,values=names.map((_,i)=>i))=>names.map((name,i)=>'<option value="'+values[i]+'"'+(values[i]===v?' selected':'')+'>'+name+'</option>').join('');
+  document.getElementById('missionSteps').innerHTML=missionDraft.map(([a,c,v,t,f],i)=>{
+    const select=(field,items)=>'<select onchange="setMissionField('+i+','+field+',this.value)">'+items+'</select>';
+    const number=(field,value)=>'<input type="number" step="1" value="'+value+'" onchange="setMissionField('+i+','+field+',this.value)">';
+    const choices=a===3?['Keluar kiri','Sejajar kiri','Kembali kiri','Keluar kanan','Sejajar kanan','Kembali kanan']:['Kiri','Kanan'];
+    const values=a===3?[1,2,3,4,5,6]:[-1,1];
+    return '<div class="card"><b>Langkah '+(i+1)+'</b><div class="mission-grid">'+
+      '<label>Aksi'+select(0,options(missionActions,a))+'</label>'+
+      (a===0?'<label>Syarat selesai'+select(1,options(missionConditions,c))+'</label><label>Nilai'+number(2,v)+'</label>':'')+
+      ([2,3,6,8,9].includes(a)?'<label>Arah / fase'+select(2,options(choices,v,values))+'</label>':'')+
+      (a===7?'':'<label>Batas waktu (ms)'+number(3,t)+'</label><label>Jika gagal'+select(4,options(['STOP','Lewati langkah'],f))+'</label>')+
+      '</div><div class="mission-actions"><button class="btn" onclick="moveMission('+i+',-1)">Naik</button>'+
+      '<button class="btn" onclick="moveMission('+i+',1)">Turun</button><button class="btn" onclick="duplicateMission('+i+')">Duplikat</button>'+
+      '<button class="btn no" onclick="removeMission('+i+')">Hapus</button></div></div>';
+  }).join('');
+}
+function setMissionField(i,k,v){
+  const step=missionDraft[i];
+  step[k]=Number(v);
+  if(k===0){step[1]=step[0]===0?0:4;step[2]=step[0]===0?1000:step[0]===3?1:[2,6,8,9].includes(step[0])?-1:0;}
+  if(k===1) step[2]=[1000,28,55,260][step[1]];
+  editMission();
+}
+function addMissionStep(){
+  if(missionDraft.length>=16)return showToast('Maksimal 16 langkah.',false);
+  const n=missionDraft.length;
+  missionDraft.splice(n&&missionDraft[n-1][0]===7?n-1:n,0,[0,0,1000,10000,0]);
+  editMission();
+}
+function moveMission(i,delta){
+  const j=i+delta;
+  if(j<0||j>=missionDraft.length)return;
+  [missionDraft[i],missionDraft[j]]=[missionDraft[j],missionDraft[i]];
+  editMission();
+}
+function duplicateMission(i){
+  if(missionDraft.length>=16)return showToast('Maksimal 16 langkah.',false);
+  missionDraft.splice(i+1,0,[...missionDraft[i]]);editMission();
+}
+function removeMission(i){missionDraft.splice(i,1);editMission();}
+function templateMission(){
+  if(missionEdited&&!confirm('Ganti draf dengan templat?'))return;
+  missionDraft=[[0,1,28,15000,0],[2,4,-1,20000,0],[0,2,55,15000,0],[4,4,0,3000,0],[5,4,0,3500,0],[0,3,260,15000,0],[7,4,0,1000,0]];
+  editMission();
+}
+async function loadMission(){
+  if(missionEdited&&!confirm('Muat misi tersimpan dan ganti draf?'))return;
+  try{
+    const res=await fetch('/mission',{cache:'no-store',signal:AbortSignal.timeout(2500)});
+    if(!res.ok)throw new Error();
+    const text=(await res.text()).trim();
+    missionDraft=text?text.split('\n').map(line=>line.split(',').map(Number)):[];
+    missionLoaded=true;missionEdited=false;
+    document.getElementById('missionStatus').textContent=text?'Tersimpan':'Kosong';
+    renderMission();
+  }catch(e){showToast('Gagal memuat misi.',false);}
+}
+async function applyMission(){
+  if(isRun||busyReq)return showToast('Hentikan robot sebelum menerapkan misi.',false);
+  if(!missionDraft.length||missionDraft[missionDraft.length-1][0]!==7)
+    return showToast('Tambahkan aksi Selesai sebagai langkah terakhir.',false);
+  busyReq=true;
+  try{
+    await flushSettings();
+    const result=await fetchJSON('/mission',{method:'POST',headers:{'Content-Type':'text/plain','X-Robot-Editor':'1'},body:missionDraft.map(s=>s.join(',')).join('\n')},2500);
+    if(result.ok){missionEdited=false;document.getElementById('missionStatus').textContent='Tersimpan';}
+    showToast(result.msg,result.ok);
+  }catch(e){showToast('Penyimpanan misi belum terkonfirmasi.',false);}
+  finally{busyReq=false;}
+}
+
+let historyLoading=false;
+async function loadRunHistory(){
+  if(historyLoading)return;
+  historyLoading=true;
+  try{
+    const d=await fetchJSON('/run-history',{},1500);
+    document.getElementById('runResult').textContent=d.run?'Run berlangsung':d.result||'Belum ada Run.';
+    document.getElementById('runSamples').replaceChildren(...d.samples.slice().reverse().map(([ms,fase,kiri,kanan,jarak,langkah])=>{
+      const tr=document.createElement('tr');
+      const row=[(ms/1000).toFixed(1)+' s',(langkah?'Langkah '+langkah+' · ':'')+fase,kiri+'/'+kanan,jarak>=900?'—':jarak+' cm'];
+      row.forEach(value=>{const td=document.createElement('td');td.textContent=value;tr.append(td);});
+      return tr;
+    }));
+  }catch(e){document.getElementById('runResult').textContent='Riwayat belum terkonfirmasi.';}
+  finally{historyLoading=false;}
 }
 
 async function fetchJSON(url, opts={}, timeoutMs=1500, retries=0){
@@ -750,8 +977,10 @@ async function pollLoop(){
       sig.textContent=(d.rssi?d.rssi+'dBm · ':'')+lat+'ms';
       sig.style.color=(lat>450)?'var(--wn)':'var(--ok)';
       applyStatus(d);
+      const historyPanel=document.getElementById('pn6');
+      if(historyPanel&&!historyPanel.classList.contains('hide')) loadRunHistory();
     }catch(e){
-      document.getElementById('bSig').textContent='Sinyal Lemah';
+      document.getElementById('bSig').textContent='Belum terkonfirmasi';
       document.getElementById('bSig').style.color='var(--no)';
     }
   }
@@ -798,7 +1027,7 @@ function toggleRun(){
 
 async function cmd(c){
   if(busyReq || manualWanted==='stop') return;
-  motionPending=c.startsWith('uji_') || ['start','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
+  motionPending=c.startsWith('uji_') || ['start','start_mission','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
   if(motionPending) document.getElementById('btnRun').textContent='STOP';
   busyReq=true; showToast('Mengirim perintah...');
   try{
@@ -806,7 +1035,7 @@ async function cmd(c){
     await flushSettings();
     if(version!==commandVersion) return;
     const dir=document.getElementById('wallDir').value;
-    commandRequest=fetchJSON('/cmd?c='+encodeURIComponent(c)+'&dir='+dir,{method:'POST'},2000);
+    commandRequest=fetchJSON('/cmd?c='+encodeURIComponent(c)+'&dir='+dir,{method:'POST',headers:{'X-Robot-Editor':'1'}},2000);
     const res=await commandRequest;
     if(version!==commandVersion) return;
     isRun=!!res.run; isMan=!!res.man;
@@ -916,7 +1145,7 @@ document.querySelectorAll('.gbtn').forEach(b=>{
   });
 });
 
-tab(1); loadConfig(); pollLoop();
+tab(8); loadConfig(); pollLoop();
 </script></body></html>
 )rawliteral";
 
