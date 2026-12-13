@@ -62,10 +62,10 @@ int     mundurGanjilMs    = MUNDUR_GANJIL_MS_DEF;
 int     mundurAmanMs      = MUNDUR_AMAN_180_MS;
 bool    belokCabangGanjil = true;
 bool    stopDiFinish      = true;
-uint8_t tahapMisi         = 1;     // Tahap berjalan saat ini (1=Mundur+Kiri, 2=Putar 180, 3=Finish)
+uint8_t tahapMisi         = 1;     // Tahap berjalan saat ini (1=Mundur+Kiri, 2=Putar 180, 3=Belok Kanan, 4=Finish)
 uint8_t tahapMulaiDefault = 1;     // Tahap awal saat menekan START
 bool    kunciTahapUji     = false; // true = tetap di tahap terpilih saat testing
-uint8_t modeFinish        = 1;     // 1=Garis Hitam #3 (default), 0=Hitam #3 atau Putih, 2=Putih saja
+uint8_t modeFinish        = 1;     // 1=Garis Hitam #4 (default), 0=Hitam #4 atau Putih, 2=Putih saja
 
 // ---------- State Runtime ----------
 StateMisi     stateMisi      = ST_IKUTI_GARIS;
@@ -114,6 +114,8 @@ bool          avoidLineLeft      = false;
 uint8_t       avoidCorners       = 0;
 uint8_t       cntWallCorner      = 0;
 uint8_t       cntWallAda         = 0;
+ModeSensorUS  modeSensorUS       = US_MODE_DEPAN_SAJA;
+uint8_t       faseWallTarget     = 1;
 bool          cabangGanjilKetemu = false;
 unsigned long tCabangKetemu      = 0;
 

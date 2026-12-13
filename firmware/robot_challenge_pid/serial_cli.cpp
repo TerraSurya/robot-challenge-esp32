@@ -121,8 +121,11 @@ void cekSerial() {
     } else if (c == 'r' || c == 'R') {
       resetKeDefaultV41();
     } else if (c == '0') {
+      tahapMulaiDefault = 1;
+      kunciTahapUji     = false;
       resetMisiPenuh();
-      setLastMsg("Counter Misi di-reset ke 0.");
+      bumpConfigRev();
+      setLastMsg("Misi direset penuh & STOP (Tahap #1, Kotak=0, Wall=0).");
     } else if (c == 'w' || c == 'W') {
       debugOn = !debugOn;
       setLastMsg("Debug Live = %s", debugOn ? "ON" : "OFF");

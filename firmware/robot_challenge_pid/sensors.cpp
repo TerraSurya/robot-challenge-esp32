@@ -170,13 +170,22 @@ float bacaJarakEMA(int trig, int echo, float prevVal, unsigned long timeoutUs) {
 }
 
 bool cekObstacleDepan(unsigned long now) {
+  // Gerbang Siklus US: hanya ping US Tengah bila modeSensorUS == US_MODE_DEPAN_SAJA
+  if (modeSensorUS != US_MODE_DEPAN_SAJA) {
+    hitDepan = 0;
+    distDepan = distKiri = distKanan = 999.0f;
+    rawDistDepan = rawDistKiri = rawDistKanan = 999.0f;
+    return false;
+  }
+  distKiri = distKanan = 999.0f;
+  rawDistKiri = rawDistKanan = 999.0f;
   // Saat Line Following: HANYA US Depan yang di-ping agar loop 7-Zona 10ms tetap cepat!
   if (now < tKebalHindar) return false;
-  if (arahTikung != 0 || remSampai != 0) return false; // Jangan ganggu rem tikungan
   if (now - tUS < US_MS) return false;
   tUS = now;
 
-  distDepan = bacaJarakFilterSensor(TRIG_DEPAN, ECHO_DEPAN, fltDepan, lastValidDepan, US_TIMEOUT_DEPAN, false);
+  // Aktifkan Blind-Spot Guard pada US Depan juga agar < 5.5cm timeout tidak loncat ke 999cm
+  distDepan = bacaJarakFilterSensor(TRIG_DEPAN, ECHO_DEPAN, fltDepan, lastValidDepan, US_TIMEOUT_DEPAN, true);
   lastValidDepan = (distDepan < 75.0f) ? distDepan : 999.0f;
 
   // Kompensasi jarak ancang-ancang berdasarkan kecepatan robot (lebih cepat -> deteksi lebih dini)
@@ -190,9 +199,9 @@ bool cekObstacleDepan(unsigned long now) {
     hitDepan--;
   }
 
-  // Pemicu darurat jika sudah sangat dekat (< 13cm) agar tidak menabrak kotak 30x30cm
-  if (distDepan > 0.5f && distDepan <= 13.0f && hitDepan >= 2) return true;
-  return (hitDepan >= 3);
+  // Selama rem atau tikungan tajam: tetap isi buffer filter (warm), hanya tunda trigger kecuali darurat <= 14 cm
+  if ((arahTikung != 0 || remSampai != 0) && distDepan > 14.0f) return false;
+  return (hitDepan >= 2);
 }
 
 static void bacaSensorKiri(unsigned long timeoutUs) {
@@ -206,36 +215,16 @@ static void bacaSensorKanan(unsigned long timeoutUs) {
 }
 
 // Pembacaan 3 sensor ultrasonik KHUSUS mode Wall dengan jeda anti-crosstalk 2.5 ms:
-// - wallSide == -1 (susur dinding KIRI): Depan + Kiri tiap siklus, Kanan (guard) tiap 2 siklus (atau tiap siklus bila < 14cm)
-// - wallSide == +1 (susur dinding KANAN): Depan + Kanan tiap siklus, Kiri (guard) tiap 2 siklus (atau tiap siklus bila < 14cm)
-// - wallSide ==  0 (baca semua): Depan + Kiri + Kanan penuh
+// Menyalakan penuh ketiga sensor (Tengah + Kiri + Kanan) selama berada di Mode Wall.
 void updateSensorWall(int8_t wallSide) {
-  distDepan = bacaJarakFilterSensor(TRIG_DEPAN, ECHO_DEPAN, fltDepan, lastValidDepan, US_TIMEOUT_WALL, false);
+  (void)wallSide;
+  distDepan = bacaJarakFilterSensor(TRIG_DEPAN, ECHO_DEPAN, fltDepan, lastValidDepan, US_TIMEOUT_WALL, true);
   lastValidDepan = (distDepan < 75.0f) ? distDepan : 999.0f;
 
   delayMicroseconds(US_CROSSTALK_US);
-
-  if (wallSide < 0) {
-    bacaSensorKiri(US_TIMEOUT_WALL);
-    bool forceGuard = (distKanan < 14.0f);
-    if (pingGuardGiliran || forceGuard) {
-      delayMicroseconds(US_CROSSTALK_US);
-      bacaSensorKanan(US_TIMEOUT_WALL);
-    }
-    pingGuardGiliran = !pingGuardGiliran;
-  } else if (wallSide > 0) {
-    bacaSensorKanan(US_TIMEOUT_WALL);
-    bool forceGuard = (distKiri < 14.0f);
-    if (pingGuardGiliran || forceGuard) {
-      delayMicroseconds(US_CROSSTALK_US);
-      bacaSensorKiri(US_TIMEOUT_WALL);
-    }
-    pingGuardGiliran = !pingGuardGiliran;
-  } else {
-    bacaSensorKiri(US_TIMEOUT_WALL);
-    delayMicroseconds(US_CROSSTALK_US);
-    bacaSensorKanan(US_TIMEOUT_WALL);
-  }
+  bacaSensorKiri(US_TIMEOUT_WALL);
+  delayMicroseconds(US_CROSSTALK_US);
+  bacaSensorKanan(US_TIMEOUT_WALL);
 }
 
 void bacaSemuaSensorWallPenuh() {

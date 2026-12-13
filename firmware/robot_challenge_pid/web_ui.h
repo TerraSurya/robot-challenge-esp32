@@ -217,7 +217,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
       <div class="row"><span class="lbl">US Depan</span><span id="vUD" class="val mono">-</span></div>
       <div class="bar-bg"><div id="uTick" class="tick" style="left:60%"></div><div id="uBar" class="bar" style="width:0%"></div></div>
       <div class="sub mono" style="font-size:10px;margin-top:4px">Raw:<b id="vUDR">-</b> · B:<b id="vUB">20.0</b></div>
-      <div class="sub mono" style="font-size:10px">Hit:<b id="vUH">0</b>/3 · <b id="vUSt">AMAN</b></div>
+      <div class="sub mono" style="font-size:10px">Hit:<b id="vUH">0</b>/2 · <b id="vUSt">AMAN</b></div>
     </div>
     <div class="card" id="cardUR">
       <div class="row"><span class="lbl">US Kanan</span><span id="vUR" class="val mono">-</span></div>
@@ -246,12 +246,13 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   <div class="card" style="padding:8px 10px">
     <div class="row" style="margin-bottom:5px">
       <span class="lbl" style="font-size:11.5px">🎯 Tahap Awal START (Otomatis Mulai Dari Sini)</span>
-      <span id="stgBadge" class="pill mono">Tahap #1</span>
+      <span style="display:flex;gap:4px;align-items:center"><span id="usModeBadge" class="pill mono">US: TENGAH (F1)</span><span id="stgBadge" class="pill mono">Tahap #1</span></span>
     </div>
-    <div class="grid3">
-      <button id="stgB1" class="btn pri" style="padding:6px 4px;font-size:11px" onclick="setStageStart(1)">#1 Mundur+Kiri</button>
-      <button id="stgB2" class="btn" style="padding:6px 4px;font-size:11px" onclick="setStageStart(2)">#2 Putar 180°</button>
-      <button id="stgB3" class="btn" style="padding:6px 4px;font-size:11px" onclick="setStageStart(3)">#3 Finish Hitam</button>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px">
+      <button id="stgB1" class="btn pri" style="padding:6px 3px;font-size:10.5px" onclick="setStageStart(1)">#1 Mundur+Kiri</button>
+      <button id="stgB2" class="btn" style="padding:6px 3px;font-size:10.5px" onclick="setStageStart(2)">#2 Putar 180°</button>
+      <button id="stgB3" class="btn" style="padding:6px 3px;font-size:10.5px" onclick="setStageStart(3)">#3 Belok Kanan</button>
+      <button id="stgB4" class="btn" style="padding:6px 3px;font-size:10.5px" onclick="setStageStart(4)">#4 Finish</button>
     </div>
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="stlck" onchange="sp('stlck',this.checked?1:0)"> <span><b>🔒 Kunci Tahap Ini</b> (Saat testing, tetap ulang di tahap terpilih tanpa harus ulang dari #1)</span></label>
   </div>
@@ -513,8 +514,8 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <b>💡 Sebaiknya:</b> Standar <b>120 ms</b> (pakai tenaga dorong konstan agar tidak berubah walau <i>Kecepatan Jalan</i> diubah). Isi <b>0</b> jika ingin langsung rem di garis.
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Mundur Tahap #1 (ms)</span><div class="step"><button onclick="step('tmund',-20)">-</button><span id="l_tmund" class="mono">620</span><button onclick="step('tmund',20)">+</button></div></div>
-      <input id="tmund" type="range" min="200" max="1500" step="20" oninput="sp('tmund',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Batas Maks Mundur Tahap #1 (ms)</span><div class="step"><button onclick="step('tmund',-50)">-</button><span id="l_tmund" class="mono">2000</span><button onclick="step('tmund',50)">+</button></div></div>
+      <input id="tmund" type="range" min="200" max="2500" step="50" oninput="sp('tmund',this.value)">
       <label class="chk"><input type="checkbox" id="bcab" checked onchange="sp('bcab',this.checked?1:0)"> <span><b>Belok kiri masuk cabang setelah mundur #1</b> (matikan hanya jika tes mundur lurus)</span></label>
 
       <div class="row" style="margin-top:8px"><span class="lbl">Mundur Aman Sebelum Putar 180° Tahap #2 (ms)</span><div class="step"><button onclick="step('taman',-20)">-</button><span id="l_taman" class="mono">220</span><button onclick="step('taman',20)">+</button></div></div>
@@ -530,10 +531,10 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         </select>
       </label>
 
-      <label class="row" style="margin-top:8px"><span class="lbl">Penanda Finish (Tahap #3)</span>
+      <label class="row" style="margin-top:8px"><span class="lbl">Penanda Finish (Tahap #4)</span>
         <select id="mfin" onchange="sp('mfin',this.value)">
-          <option value="1">Garis Hitam Horizontal #3 (Bawaan)</option>
-          <option value="0">Garis Hitam #3 atau Area Putih</option>
+          <option value="1">Garis Hitam Horizontal #4 (Bawaan)</option>
+          <option value="0">Garis Hitam #4 atau Area Putih</option>
           <option value="2">Area Putih Saja</option>
         </select>
       </label>
@@ -543,10 +544,10 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <button class="btn" onclick="cmd('tes_t2')">🧪 Uji #2 (Dorong→Aman→180°)</button>
       </div>
 
-      <label class="chk"><input type="checkbox" id="sfin" checked onchange="sp('sfin',this.checked?1:0)"> <span><b>Berhenti otomatis di Finish setelah Tahap #3</b></span></label>
+      <label class="chk"><input type="checkbox" id="sfin" checked onchange="sp('sfin',this.checked?1:0)"> <span><b>Berhenti otomatis di Finish (#4)</b></span></label>
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Robot harus langsung mengerem &amp; berhenti di garis horizontal ke-3 (Finish).<br>
-        <b>💡 Sebaiknya:</b> <b>Centang (ON)</b> saat lomba penuh maupun tes Finish #3.
+        <b>📌 Dipakai ketika:</b> Robot harus langsung mengerem &amp; berhenti di garis horizontal ke-4 (Finish).<br>
+        <b>💡 Sebaiknya:</b> <b>Centang (ON)</b> saat lomba penuh maupun tes Finish #4.
       </div>
     </div>
   </div>
@@ -685,7 +686,7 @@ const GUIDES={
   ],
   3:[
     '<b>Tes 1 tahap tanpa ulang dari Start:</b> Gunakan pemilih <b>🎯 Tahap Awal START</b> (#1, #2, #3) &amp; centang <b>🔒 Kunci Tahap Ini</b>. Setiap tekan START robot langsung mulai dari tahap itu!',
-    '<b>Wall Reaktif (Zero Blind-Spot Garis):</b> Semua fase Mode Wall selalu memantau <b>3x TCRT5000</b> tanpa timer mutlak. Begitu menemukan garis hitam setelah lepas garis awal, mode Wall langsung berakhir &amp; berputar <b>Kiri (Fase 1) / Kanan (Fase 2)</b> mengunci garis.',
+    '<b>Pure Wall Following (Overdamped PD 12 cm):</b> Saat US tengah mendeteksi halangan (Fase 1 &amp; 2), sensor garis dimatikan <b>2 detik</b> lalu dinyalakan kembali agar langsung mendeteksi garis hitam &amp; belok (Kiri Fase 1 / Kanan Fase 2).',
     '<b>Uji garis horizontal (#1 / #2):</b> Klik <b>🧪 Uji #1</b> atau <b>🧪 Uji #2</b> di Tab 3 untuk menyetel <b>Dorong Kotak</b>, <b>Mundur #1</b>, dan <b>Mundur Aman #2</b>.'
   ],
   4:[
@@ -1037,7 +1038,7 @@ function applyStatus(d){
     document.getElementById('vLck').textContent=d.stlck?'🔒':'';
     const bdg=document.getElementById('stgBadge');
     if(bdg){
-      const nm={1:'#1 Mundur+Kiri',2:'#2 Putar 180°',3:'#3 Menuju Finish'}[d.stg]||('Tahap #'+d.stg);
+      const nm={1:'#1 Mundur+Kiri',2:'#2 Putar 180°',3:'#3 Belok Kanan',4:'#4 Finish'}[d.stg]||('Tahap #'+d.stg);
       bdg.textContent=nm+(d.stlck?' 🔒':'');
     }
   }
@@ -1100,17 +1101,39 @@ function applyStatus(d){
   document.getElementById('vUB').textContent=ub.toFixed(1);
   document.getElementById('vUH').textContent=uh;
   document.getElementById('uTick').style.left=Math.max(2, Math.min(98, Math.round((1 - Math.min(ub,50)/50)*100)))+'%';
+  const usm=(d.usm!==undefined)?d.usm:1;
+  const wf=(d.wfase!==undefined)?d.wfase:1;
+  const usBdg=document.getElementById('usModeBadge');
+  if(usBdg){
+    if(usm===0){
+      usBdg.textContent='US: BYPASS OFF';
+      usBdg.style.color='var(--wn)';
+      usBdg.style.borderColor='var(--wn)';
+    }else if(usm===2){
+      usBdg.textContent='US: 3-US WALL (F'+wf+')';
+      usBdg.style.color='var(--ok)';
+      usBdg.style.borderColor='var(--ok)';
+    }else{
+      usBdg.textContent='US: TENGAH (F'+wf+')';
+      usBdg.style.color='var(--ac)';
+      usBdg.style.borderColor='var(--ac)';
+    }
+  }
   const uBar=document.getElementById('uBar');
   const uSt=document.getElementById('vUSt');
-  if(ud>=900){
+  if(d.run && usm===0){
     uBar.style.width='0%'; uBar.className='bar';
-    uSt.textContent='AMAN'; uSt.style.color='var(--mt)';
+    uSt.textContent='BYPASS (OFF)'; uSt.style.color='var(--wn)';
+  }else if(ud>=900){
+    uBar.style.width='0%'; uBar.className='bar';
+    uSt.textContent=(d.run && usm===1)?'TENGAH AKTIF':'AMAN';
+    uSt.style.color=(d.run && usm===1)?'var(--ac)':'var(--mt)';
   }else{
     const prox=Math.max(5, Math.min(100, Math.round((1 - Math.min(ud,50)/50)*100)));
     uBar.style.width=prox+'%';
     if(ud<=13.0){
       uBar.className='bar rev'; uSt.textContent='DARURAT!'; uSt.style.color='var(--no)';
-    }else if(uh>=3){
+    }else if(uh>=2){
       uBar.className='bar blk'; uSt.textContent='PICU HINDAR!'; uSt.style.color='var(--wn)';
     }else if(ud<=ub){
       uBar.className='bar act'; uSt.textContent='TERDETEKSI'; uSt.style.color='var(--ok)';
@@ -1124,7 +1147,7 @@ function applyStatus(d){
   updateSideSensorUI('R', d.ur!==undefined?d.ur:999, d.urr!==undefined?d.urr:999, activeSp, ws>0, ws<0);
   const wSideEl=document.getElementById('wTelSide');
   if(wSideEl){
-    wSideEl.textContent=ws<0?'SUSUR US KIRI':ws>0?'SUSUR US KANAN':'SIAGA';
+    wSideEl.textContent=ws<0?'SUSUR US KIRI':ws>0?'SUSUR US KANAN':(d.run && d.usm===0)?'US BYPASS':(d.run && d.usm===1)?'US TENGAH':'SIAGA';
     wSideEl.style.color=ws!==0?'var(--ok)':'var(--mt)';
     document.getElementById('wTelSp').textContent=activeSp.toFixed(1);
     document.getElementById('wTelErr').textContent=(d.werr!==undefined)?d.werr.toFixed(2):'0.00';
@@ -1295,7 +1318,7 @@ async function flushSettings(){
 }
 
 function updateStageButtons(stg){
-  [1,2,3].forEach(n=>{
+  [1,2,3,4].forEach(n=>{
     const b=document.getElementById('stgB'+n);
     if(b) b.classList.toggle('pri', n===Number(stg));
   });
@@ -1348,7 +1371,7 @@ async function cmd(c){
   }finally{
     if(c==='reset')await finishPowerChange();
     commandRequest=null; motionPending=false; busyReq=false; renderWallCorrection();
-    if(isRun||isMan)schedulePoll(0);
+    if(isRun||isMan||c==='rmisi')schedulePoll(0);
   }
 }
 

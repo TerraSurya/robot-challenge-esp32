@@ -119,7 +119,7 @@ static void handleStatus() {
     "\"g\":[%d,%d,%d],\"m\":[%d,%d,%d],\"adc\":[%d,%d,%d],\"black\":%u,"
     "\"ud\":%.1f,\"udr\":%.1f,\"uh\":%d,\"ub\":%.1f,"
     "\"uk\":%.1f,\"ukr\":%.1f,\"ur\":%.1f,\"urr\":%.1f,"
-    "\"wside\":%d,\"wsp\":%.1f,\"werr\":%.2f,\"wpid\":%.1f,\"wcrn\":%u,\"wline\":%d,"
+    "\"wside\":%d,\"wsp\":%.1f,\"werr\":%.2f,\"wpid\":%.1f,\"wcrn\":%u,\"wline\":%d,\"usm\":%u,\"wfase\":%u,"
     "\"rssi\":%d,\"rev\":%lu,\"session\":\"%s\",\"wallRun\":%lu,\"wallDone\":%s,"
     "\"wallCommand\":\"%s\",\"wallDir\":\"%c\",\"wallRev\":%lu,"
     "\"missionStep\":%d,\"msg\":\"%s\"}",
@@ -134,7 +134,7 @@ static void handleStatus() {
     rawADC[0], rawADC[1], rawADC[2], hitam,
     distDepan, rawDistDepan, hitDepan, ambangWallAuto(),
     distKiri, rawDistKiri, distKanan, rawDistKanan,
-    (int)wallSideAktif, setpointWallAktif, errorWall, pidWallOut, (unsigned)avoidCorners, avoidLineLeft ? 1 : 0,
+    (int)wallSideAktif, setpointWallAktif, errorWall, pidWallOut, (unsigned)avoidCorners, avoidLineLeft ? 1 : 0, (unsigned)modeSensorUS, (unsigned)faseWallTarget,
     rssi, (unsigned long)configRev, sesiWall, (unsigned long)idUjiWall, ujiWallSelesai() ? "true" : "false",
     perintahUjiWall, arahKeluarUjiWall, (unsigned long)revisiUjiWall,
     langkahRancanganMisi(), lastLogMsg
@@ -218,12 +218,12 @@ static void handleSet() {
   else if (k == "wfd")   faktorDalamWall   = constrain(v, 0.45f, 0.85f);
   else if (k == "tbw")   durasiBelokWall   = constrain((int)v, 250, 1800);
   else if (k == "tpush") pushKotakMs       = constrain((int)v, 0, 800);
-  else if (k == "tmund") mundurGanjilMs    = constrain((int)v, 200, 2000);
+  else if (k == "tmund") mundurGanjilMs    = constrain((int)v, 200, 2500);
   else if (k == "taman") mundurAmanMs      = constrain((int)v, 0, 600);
   else if (k == "pdir")  ARAH_BALIK        = (v < 0.0f) ? -1 : 1;
   else if (k == "mfin")  modeFinish        = (uint8_t)constrain((int)v, 0, 2);
   else if (k == "stdef") {
-    tahapMulaiDefault = (uint8_t)constrain((int)v, 1, 3);
+    tahapMulaiDefault = (uint8_t)constrain((int)v, 1, 4);
     if (!robotAktif) resetMisiPenuh();
   }
   else if (k == "stlck") kunciTahapUji     = (v > 0.5f);
@@ -433,10 +433,11 @@ static void handleCmd() {
     robotAktif = true;
     mulaiHindarWallUltrasonik(-1, true, now);
   } else if (c == "rmisi") {
-    hentikanRobot(now);
+    tahapMulaiDefault = 1;
+    kunciTahapUji     = false;
     resetMisiPenuh();
-    robotAktif = false;
-    setLastMsg("Misi direset ke awal & STOP (Tahap #%u, Kotak=0, Wall=0).", (unsigned)tahapMisi);
+    bumpConfigRev();
+    setLastMsg("Misi direset penuh & STOP (Tahap #1, Kotak=0, Wall=0).");
   } else if (c == "save") {
     sendCmdAckJson(simpanSemuaKeFlash());
     return;

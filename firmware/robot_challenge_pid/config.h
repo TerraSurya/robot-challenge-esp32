@@ -100,12 +100,12 @@
 #define SISI_OFF             0.07f
 #define TENGAH_ADA           0.14f
 
-#define CROSSBAR_SIDE_MIN      0.58f     // Ambang gelap tegas sensor tepi (A & C wajib serentak)
-#define CROSSBAR_MID_MIN       0.60f     // Ambang gelap tegas sensor tengah (B)
-#define CROSSBAR_TILT_SIDE_MIN 0.50f     // Toleransi miring tipis: A & C tetap wajib gelap bersamaan
-#define CROSSBAR_TILT_MID_MIN  0.62f     // Toleransi miring tipis sensor tengah (B)
-#define CROSSBAR_SUM_MIN       1.85f     // Total minimal g[0]+g[1]+g[2] saat 3 sensor miring serentak
-#define CROSSBAR_ARM_MS        160UL     // Durasi garis lurus valid sebelum deteksi palang horizontal aktif
+#define CROSSBAR_SIDE_MIN      0.42f     // Ambang gelap tegas sensor tepi (tahan lakban hitam mengkilap; aman di bentang 5.7cm)
+#define CROSSBAR_MID_MIN       0.45f     // Ambang gelap tegas sensor tengah (B)
+#define CROSSBAR_TILT_SIDE_MIN 0.35f     // Toleransi miring tipis: A & C tetap wajib gelap bersamaan
+#define CROSSBAR_TILT_MID_MIN  0.45f     // Toleransi miring tipis sensor tengah (B)
+#define CROSSBAR_SUM_MIN       1.35f     // Total minimal g[0]+g[1]+g[2] saat 3 sensor miring serentak
+#define CROSSBAR_ARM_MS        60UL      // Arming cepat 60ms agar aman meski jarak pertigaan -> garis tebal dekat (~15cm)
 #if 0 // [ARCHIVE CROSSBAR WINDOW] Jendela 75ms & pre-brake 2-sensor dinonaktifkan karena mengganggu 7-Zona
 #define CROSSBAR_WINDOW_MS     75UL
 #define CROSSBAR_PREBRAKE_MS   85UL
@@ -129,29 +129,32 @@
 #define WALL_SPEED_DEF         92      // Setara default jalan lurus Tab 1 (255 * 0.36)
 #define WALL_SWING_SPEED_DEF   68      // Kecepatan khusus Front-Swing pelan setelah berhenti
 #define WALL_PRE_SWING_STOP_MS 160     // Jeda berhenti penuh setelah rem sebelum mulai Front-Swing pelan
-#define KP_WALL_DEF            2.40f   // Otoritas koreksi jarak untuk 2WD + bodi panjang
-#define KI_WALL_DEF            0.18f   // Kompensasi drift mekanik ringan di dalam koridor
-#define KD_WALL_DEF            0.85f   // Pelurus sudut bodi (Heading-Rate Counter-Steer)
-#define SETPOINT_WALL_DEF      12.0f   // Pusat koridor stabil 10-14 cm
-#define WALL_BAND_MIN_CM       10.0f   // Batas bawah koridor stabil (cm)
-#define WALL_BAND_MAX_CM       14.0f   // Batas atas koridor stabil (cm)
+#define KP_WALL_DEF            2.20f   // Pure Overdamped PD: koreksi halus tanpa bantingan zig-zag
+#define KI_WALL_DEF            0.10f   // Kompensasi drift mekanik ringan di dalam koridor lurus
+#define KD_WALL_DEF            1.15f   // Damping sudut dominan (Heading-Rate Straightener -> rate = 0)
+#define SETPOINT_WALL_DEF      12.0f   // Pusat koridor stabil Pure Wall (11-13 cm)
+#define WALL_BAND_MIN_CM       11.0f   // Batas bawah koridor lurus stabil (cm)
+#define WALL_BAND_MAX_CM       13.0f   // Batas atas koridor lurus stabil (cm)
 #define BATAS_DEPAN_WALL_DEF   20.0f   // Jarak deteksi depan mulai belok keluar (cm)
 #define FAKTOR_DALAM_WALL_DEF  0.68f   // [ARCHIVE ARC CORNER] Rasio roda dalam busur mobil lama
-#define WALL_CLEARANCE_MS_DEF  340     // Durasi maju clearance bodi panjang lewati bibir sudut (ms)
-#define WALL_DETECT_MAX_CM     30.0f   // Batas efektif deteksi dinding samping kotak 30cm
+#define WALL_CLEARANCE_MS_DEF  240     // Short Corner-Step lewati jarak fisik US depan -> poros roda belakang (ms)
+#define WALL_DETECT_MAX_CM     30.0f   // Batas efektif deteksi dinding samping
 #define WALL_AUTO_DETECT_MIN_CM 2.0f   // Jarak minimal valid Auto-Lock (selaras blind-guard 2.0 cm)
 #define WALL_AUTO_DETECT_MAX_CM WALL_DETECT_MAX_CM
-#define WALL_AUTO_SP_MIN_CM    10.5f   // Rentang kunci halus di dalam koridor 10-14 cm
-#define WALL_AUTO_SP_MAX_CM    13.5f
+#define WALL_AUTO_SP_MIN_CM    11.0f   // Rentang kunci halus di dalam koridor 11-13 cm
+#define WALL_AUTO_SP_MAX_CM    13.0f
 #define WALL_AUTO_STABLE_DIFF  4.5f    // Selisih maksimal 2 sampel untuk mengunci dinding padat
 #define WALL_AUTO_LOST_DELTA   9.0f    // Delta lepas dinding otomatis di ujung sudut (cm)
 #define WALL_AUTO_STEP_JUMP    8.5f    // Lonjakan jarak mendadak (step-jump) pemicu sudut luar (cm)
 #define WALL_LOST_DELTA_CM     WALL_AUTO_LOST_DELTA
-#define WALL_HARD_EVADE_CM     6.5f    // Batas darurat lindungi tabung HC-SR04 samping yg menonjol
-#define WALL_MIN_SAFE_CM       7.5f    // Batas emergency repel sisi dinding
+#define WALL_HARD_EVADE_CM     7.0f    // Batas darurat lindungi tabung HC-SR04 samping yg menonjol
+#define WALL_MIN_SAFE_CM       8.5f    // Batas soft repel sisi dinding
 #define WALL_GUARD_SAFE_CM     9.0f    // Batas guard sisi lawan (anti-serempet)
-#define WALL_PID_OUT_MAX       38.0f   // Batas diferensial PWM agar mampu meluruskan sudut miring
-#define WALL_WRAP_LOCK_CM      15.0f   // Jarak langsung kunci saat swing sudut masuk koridor
+#define WALL_PID_OUT_MAX       28.0f   // Batas diferensial PWM Pure Wall (anti-menceng / anti-overshoot)
+#define WALL_PURE_DEADBAND_CM  0.6f    // Deadband jarak halus agar bodi tidak bergetar di 12 cm
+#define WALL_PURE_ERR_CLAMP_CM 6.0f    // Clamp error jarak agar respons proporsional tetap terkendali
+#define WALL_WRAP_LOCK_CM      18.0f   // Jarak kunci dinding baru saat Corner-Hinge Front-Swing
+#define WALL_PURE_LOST_CM      24.0f   // Ambang lepas dinding samping Pure Wall (cm)
 #define WALL_WRAP_VALLEY_CM    1.5f    // Kenaikan dari titik terdekat tanda bodi tegak lurus 90°
 #define WALL_POST_TURN_CRAWL_MS 350UL  // Maju pelan pasca-belok agar US sempat meluruskan bodi
 #define WALL_EVADE_CORNER_HOLD_MS 320UL // Tahan deteksi sudut baru pasca Hard Evade / Repel agar tidak false-corner
@@ -173,7 +176,8 @@
 #define WALL_BACKOFF_STOP_MS       120UL // Jeda diam sebelum & sesudah mundur ruang
 #define WALL_BACKOFF_MUNDUR_MS     260UL // Durasi mundur pelan memberi ruang hidung (Auto Back-Off)
 #define WALL_BACKOFF_MAX_RETRY     2     // Maksimal percobaan Auto Back-Off sebelum fail-safe / stop
-#define WALL_WHITE_CLEAR_MS        120UL // Akumulasi waktu di lantai putih agar yakin lepas garis awal (tahan bayangan)
+#define WALL_WHITE_CLEAR_MS        120UL // Akumulasi waktu di lantai putih agar yakin lepas garis awal (mode standalone)
+#define WALL_LINE_MUTE_MS          2000UL // Matikan sensor line selama 2 detik sejak US tengah detect halangan (Fase 1 & 2)
 #define WALL_LINE_HIT_MID          0.20f // Ambang gelap tipis sensor tengah (B) untuk akhiri Mode Wall
 #define WALL_LINE_HIT_SIDE         0.22f // Ambang gelap tipis sensor tepi (A/C) untuk akhiri Mode Wall
 #define WALL_LINE_HIT_SUM          0.26f // Ambang gabungan tipis 3 sensor saat masuk garis miring
@@ -193,7 +197,7 @@
 #define WALL_SUDUT2_DEF        90.0f
 #define WALL_SUDUT3_DEF        90.0f
 
-#define US_MS                  35
+#define US_MS                  25      // 40 Hz ping US Tengah agar responsif keluar tikungan 90°
 #define US_TIMEOUT_DEPAN       3500UL
 #define US_TIMEOUT_WALL        4200UL
 #define US_CROSSTALK_US        2500    // Jeda akustik antar ping HC-SR04 (us)
@@ -201,7 +205,7 @@
 // ---------- Parameter Misi 3-Tahap Garis Horizontal (#1 Mundur+Kiri -> #2 Putar 180 -> #3 Finish) ----------
 #define PUSH_KOTAK_MS_DEF     120
 #define POWER_PUSH_DEF        0.36f     // Tenaga dorong kotak konstan (tidak terpengaruh naik-turun POWER_GARIS)
-#define MUNDUR_GANJIL_MS_DEF  620
+#define MUNDUR_GANJIL_MS_DEF  2000      // Batas maks mundur aman (2 detik); berhenti lebih cepat saat sensor A kena cabang kiri
 #define POWER_PELAN_DEF       0.24f
 #define CARI_PELAN_MS_DEF     2800
 #define MUNDUR_AMAN_180_MS    220

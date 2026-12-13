@@ -31,7 +31,8 @@ enum StateMisi {
   ST_UWALL_CORNER_CLEAR  = 20, // Ultrasonik 3-Sensor: Maju clearance lewati bibir sudut kotak
   ST_UWALL_CORNER_WRAP   = 21, // Ultrasonik 3-Sensor: Swing mengitari sudut sampai US samping detect
   ST_UWALL_REJOIN_LINE   = 22, // Ultrasonik 3-Sensor: Pastikan belok Kiri/Kanan sejajar ke garis hitam
-  ST_UWALL_FRONT_BACKOFF = 23  // Ultrasonik 3-Sensor: Auto Back-Off mundur pelan bila depan tetap terhalang
+  ST_UWALL_FRONT_BACKOFF = 23, // Ultrasonik 3-Sensor: Auto Back-Off mundur pelan bila depan tetap terhalang
+  ST_TAHAP3_BELOK_KANAN  = 24  // Tahap #3 (Gambar 3): 3 sensor kena garis T -> Belok Kanan ke Tahap #4
 };
 
 enum ZonaGaris : int8_t {
@@ -42,6 +43,12 @@ enum ZonaGaris : int8_t {
   ZONA_CELAH_BC    = +1, // Di celah buta antara B dan C (+1.40 cm)
   ZONA_SENSOR_C    = +2, // Di atas sensor Kanan C (+2.80 cm)
   ZONA_LEPAS_KANAN = +3  // Di luar sisi kanan sensor C (tikungan tajam kanan)
+};
+
+enum ModeSensorUS : uint8_t {
+  US_MODE_BYPASS_SEMUA = 0, // Semua 3 sensor ultrasonik diabaikan/mati (pasca Wall #1 & #2)
+  US_MODE_DEPAN_SAJA   = 1, // Hanya US Tengah aktif mencari Wall (Fase 1 awal & pasca Putar 180°)
+  US_MODE_SEMUA_AKTIF  = 2  // US Tengah + Kanan + Kiri aktif penuh selama Mode Wall
 };
 
 // ---------- Parameter Terkonfigurasi & Kalibrasi ----------
@@ -154,6 +161,8 @@ extern bool          avoidLineLeft;
 extern uint8_t       avoidCorners;
 extern uint8_t       cntWallCorner;
 extern uint8_t       cntWallAda;
+extern ModeSensorUS  modeSensorUS;
+extern uint8_t       faseWallTarget;
 extern bool          cabangGanjilKetemu;
 extern unsigned long tCabangKetemu;
 

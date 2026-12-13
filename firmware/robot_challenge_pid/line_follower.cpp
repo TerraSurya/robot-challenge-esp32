@@ -104,10 +104,15 @@ static bool hitungObserver7Zona(const float g[3], unsigned long now) {
       triggerEarlyBrake = true;
     }
 
-    // Bila dua sensor aktif secara bersamaan (tepi palang atau percabangan halus)
+    // Bila dua sensor aktif secara bersamaan (tepi palang atau pertigaan cabang)
     if (onA || onC) {
       float sumG = g[0] + g[1] + g[2];
-      posGarisCm = (POS_SENS_A_CM * g[0] + POS_SENS_C_CM * g[2]) / sumG;
+      if (onA && !onC && tahapMisi == 1 && g[1] >= 0.30f) {
+        // Pertigaan cabang kiri di Tahap #1 (Gambar 1): PRIORITAS LURUS agar menyentuh garis tebal #1
+        posGarisCm = 0.0f;
+      } else {
+        posGarisCm = (POS_SENS_A_CM * g[0] + POS_SENS_C_CM * g[2]) / sumG;
+      }
       zonaGaris  = ZONA_TENGAH_B;
       perbaruiLabelZona();
       return triggerEarlyBrake;
@@ -318,16 +323,17 @@ void prosesIkutiGaris(unsigned long now) {
     remSampai = 0;
   }
 
-  // 2. Cek Wall Merah 30cm di depan (hanya saat berada di zona aman/lurus, bukan tikungan tajam)
+  // 2. Cek Wall Merah 30cm di depan (hanya saat modeSensorUS == US_MODE_DEPAN_SAJA)
+  //    Tetap panggil cekObstacleDepan() saat tikungan agar buffer filter US hangat;
+  //    trigger masuk Wall diizinkan saat tidak tikung tajam ATAU darurat <= 14 cm.
   bool sedangTikungTajam = (zonaGaris == ZONA_LEPAS_KIRI || zonaGaris == ZONA_LEPAS_KANAN);
-  if (!sedangTikungTajam && cekObstacleDepan(now)) {
+  if (cekObstacleDepan(now) && (!sedangTikungTajam || distDepan <= 14.0f)) {
     const float dAwal = distDepan;
-    const int8_t arahDefault = (tahapMisi >= 3 || (!kunciTahapUji && hitCount >= 2)) ? +1 : -1;
+    const int8_t arahDefault = (faseWallTarget >= 2) ? +1 : -1;
     mulaiHindarWallUltrasonik(arahDefault, false, now);
     if (arahHindar == arahDefault) {
-      setLastMsg("Obstacle %.1fcm! Hindar %s (Susur US %s).",
-                 dAwal, (arahHindar < 0) ? "KIRI" : "KANAN",
-                 (wallSideAktif < 0) ? "KIRI" : "KANAN");
+      setLastMsg("Wall Fase %u (%.1fcm)! Hindar %s -> 3-US ON.",
+                 (unsigned)faseWallTarget, dAwal, (arahHindar < 0) ? "KIRI" : "KANAN");
     }
     return;
   }
@@ -374,11 +380,17 @@ void prosesIkutiGaris(unsigned long now) {
         tLurusValidMulai = 0;
         hitCount++;
 
-        if (tahapMisi >= 3 && stopDiFinish && modeFinish != 2) {
+        if (tahapMisi >= 4 && stopDiFinish && modeFinish != 2) {
           remR();
-          setLastMsg("FINISH (#3)! Garis hitam horizontal terdeteksi (%s).",
+          setLastMsg("FINISH (#4)! Garis hitam horizontal terdeteksi (%s).",
                      kunciTahapUji ? "Kunci Uji" : "Tuntas");
           pindahState(ST_FINISH_STOP, now);
+          return;
+        }
+        if (tahapMisi == 3) {
+          remR();
+          setLastMsg("Garis #3! Ketiga sensor deteksi -> Belok Kanan menuju Tahap #4.");
+          pindahState(ST_TAHAP3_BELOK_KANAN, now);
           return;
         }
         if (tahapMisi == 1) {
@@ -416,7 +428,7 @@ void prosesIkutiGaris(unsigned long now) {
 
   // 5. Cek Titik FINISH Putih (hanya bila modeFinish == 0 [keduanya] atau == 2 [putih saja])
   bool dariLurusTengah = (zonaGaris == ZONA_TENGAH_B || zonaGaris == ZONA_CELAH_AB || zonaGaris == ZONA_CELAH_BC);
-  if (semuaPutih && stopDiFinish && modeFinish != 1 && tahapMisi >= 3 &&
+  if (semuaPutih && stopDiFinish && modeFinish != 1 && tahapMisi >= 4 &&
       (now - tSelesaiAvoid > 250) && !sedangTikungTajam && dariLurusTengah) {
     if (finishPutihSejak == 0) finishPutihSejak = now;
     if (now - finishPutihSejak >= tuning.finishKonfirmasi) {

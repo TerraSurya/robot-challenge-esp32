@@ -225,6 +225,25 @@ void muatSemuaDariFlash() {
     prefs.putFloat("spw", setpointWall);
     prefs.putBool("wpid_v4", true);
   }
+  // Migrasi satu kali Pure Overdamped PD Wall Following + Short Corner-Step 240 ms (wpid_v5)
+  if (!prefs.getBool("wpid_v5", false)) {
+    KpWall            = KP_WALL_DEF;
+    KdWall            = KD_WALL_DEF;
+    setpointWall      = SETPOINT_WALL_DEF;
+    setpointWallAktif = SETPOINT_WALL_DEF;
+    wallClearanceMs   = WALL_CLEARANCE_MS_DEF;
+    prefs.putFloat("kpw", KpWall);
+    prefs.putFloat("kdw", KdWall);
+    prefs.putFloat("spw", setpointWall);
+    prefs.putInt("wclr", wallClearanceMs);
+    prefs.putBool("wpid_v5", true);
+  }
+  // Migrasi satu kali timeout maks mundur Tahap #1 ke 2000 ms (junc_v6)
+  if (!prefs.getBool("junc_v6", false)) {
+    mundurGanjilMs = MUNDUR_GANJIL_MS_DEF;
+    prefs.putInt("tmund", mundurGanjilMs);
+    prefs.putBool("junc_v6", true);
+  }
   avoidOutMs        = prefs.getInt("tout", AVOID_OUT_MS_DEF);
   avoidPassMs       = prefs.getInt("tpas", AVOID_PASS_MS_DEF);
   const float sudut1 = bacaSudutWall(prefs, "ws1", "angout", WALL_SUDUT1_DEF);
@@ -240,7 +259,7 @@ void muatSemuaDariFlash() {
   ARAH_BALIK        = (prefs.getInt("pdir", 1) < 0) ? -1 : 1;
   belokCabangGanjil = prefs.getBool("bcab", true);
   stopDiFinish      = prefs.getBool("sfin", true);
-  tahapMulaiDefault = constrain(prefs.getUChar("stdef", 1), (uint8_t)1, (uint8_t)3);
+  tahapMulaiDefault = constrain(prefs.getUChar("stdef", 1), (uint8_t)1, (uint8_t)4);
   kunciTahapUji     = prefs.getBool("stlck", false);
   modeFinish        = constrain(prefs.getUChar("mfin", 1), (uint8_t)0, (uint8_t)2);
   tahapMisi         = tahapMulaiDefault;

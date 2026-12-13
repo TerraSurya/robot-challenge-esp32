@@ -23,9 +23,12 @@ static unsigned long tWallEvadeHoldUntil       = 0;
 static unsigned long tAvoidPutihSejak          = 0;
 static unsigned long wallPutihAccumMs          = 0;
 static unsigned long tPutihSampelTerakhir      = 0;
+static unsigned long tWallLineAktifMulai       = 0;
 static uint8_t       cntWallLineHit            = 0;
 static bool          p180KeluarGaris   = false;
 static bool          cabangKeluarGaris = false;
+static bool          mundurLepasGarisTebal = false;
+static unsigned long tMundurLepasSejak = 0;
 static unsigned long tMundurBrakeMulai = 0;
 static unsigned long tAmanBrakeMulai   = 0;
 
@@ -34,6 +37,11 @@ static void bersihkanFlagRuntimeMisi() {
   jedaBerhentiSebelumSwing = false;
   remSampai = 0;
   tengahMaks = TMAKS_AWAL;
+  hitDepan = 0;
+  cntWallCorner = 0;
+  cntWallAda = 0;
+  cntWallFront = 0;
+  cntTerjepit3Sisi = 0;
   cntFrontClear = 0;
   tFrontClearMulai = 0;
   wallBackoffCount = 0;
@@ -44,10 +52,21 @@ static void bersihkanFlagRuntimeMisi() {
   tAvoidPutihSejak = 0;
   wallPutihAccumMs = 0;
   tPutihSampelTerakhir = 0;
+  tWallLineAktifMulai = 0;
   cntWallLineHit = 0;
+  avoidLineLeft = false;
+  avoidCorners = 0;
+  arahHindar = -1;
+  wallSideAktif = 0;
+  wallStandaloneMode = false;
+  setpointWallAktif = setpointWall;
+  tSelesaiAvoid = 0;
+  tAvoidTotalMulai = 0;
   cabangGanjilKetemu = false;
   tCabangKetemu = 0;
   cabangKeluarGaris = false;
+  mundurLepasGarisTebal = false;
+  tMundurLepasSejak = 0;
   p180KeluarGaris = false;
   tMundurBrakeMulai = 0;
   tAmanBrakeMulai = 0;
@@ -113,6 +132,7 @@ void pindahState(StateMisi next, unsigned long now) {
     tAvoidPutihSejak = 0;
     wallPutihAccumMs = 0;
     tPutihSampelTerakhir = 0;
+    tWallLineAktifMulai = 0;
     cntWallLineHit = 0;
   } else if (next == ST_UWALL_TURN_OUT && stateMisi != ST_UWALL_FRONT_BACKOFF) {
     wallBackoffCount = 0;
@@ -145,9 +165,11 @@ void pindahState(StateMisi next, unsigned long now) {
     resetWallPID();
   }
   if (next == ST_TANDA_MUNDUR) {
-    tMundurBrakeMulai = 0;
+    tMundurBrakeMulai     = 0;
+    mundurLepasGarisTebal = false;
+    tMundurLepasSejak     = 0;
   }
-  if (next == ST_GANJIL_CABANG_KIRI) {
+  if (next == ST_GANJIL_CABANG_KIRI || next == ST_TAHAP3_BELOK_KANAN) {
     cabangKeluarGaris = false;
   }
   if (next == ST_GENAP_MUNDUR_AMAN) {
@@ -190,6 +212,18 @@ static void catatLepasGarisAwal(unsigned long now, const float g[3]) {
 }
 
 static bool cekKetemuGarisWall(unsigned long now) {
+  // Aturan Fase 1 & 2: sensor line dimatikan selama 2 detik (WALL_LINE_MUTE_MS)
+  // sejak US tengah mendeteksi halangan, lalu dinyalakan lagi untuk mendeteksi garis hitam & belok.
+  if (tWallLineAktifMulai != 0) {
+    if ((long)(now - tWallLineAktifMulai) < 0) {
+      avoidLineLeft  = false;
+      cntWallLineHit = 0;
+      return false;
+    }
+    tWallLineAktifMulai = 0;
+    avoidLineLeft       = true;
+  }
+
   float g[3];
   bacaGelap(g);
   catatLepasGarisAwal(now, g);
@@ -218,8 +252,42 @@ static bool cekKetemuGarisWall(unsigned long now) {
   return false;
 }
 
+static void aktifkanModeUsUntukTahap(uint8_t tahap) {
+  if (tahap >= 3) {
+    faseWallTarget = 2;
+    modeSensorUS   = US_MODE_DEPAN_SAJA;
+  } else if (tahap == 2) {
+    faseWallTarget = 1;
+    modeSensorUS   = US_MODE_BYPASS_SEMUA;
+  } else {
+    faseWallTarget = 1;
+    modeSensorUS   = US_MODE_DEPAN_SAJA;
+  }
+}
+
+static void aktifkanUsTengahFase2(unsigned long now) {
+  resetFilterWall();
+  lastValidDepan = lastValidKiri = lastValidKanan = 999.0f;
+  distDepan = distKiri = distKanan = 999.0f;
+  rawDistDepan = rawDistKiri = rawDistKanan = 999.0f;
+  hitDepan       = 0;
+  faseWallTarget = 2;
+  modeSensorUS   = US_MODE_DEPAN_SAJA;
+  tKebalHindar   = now + 800UL;
+}
+
+static void bypassSemuaSensorUS() {
+  modeSensorUS = US_MODE_BYPASS_SEMUA;
+  hitDepan = 0;
+  distDepan = distKiri = distKanan = 999.0f;
+  rawDistDepan = rawDistKiri = rawDistKanan = 999.0f;
+  lastValidDepan = lastValidKiri = lastValidKanan = 999.0f;
+  resetFilterWall();
+}
+
 void mulaiHindarWallUltrasonik(int8_t arahDefault, bool standalone, unsigned long now) {
   hitDepan           = 0;
+  modeSensorUS       = US_MODE_SEMUA_AKTIF;
   avoidLineLeft      = false;
   avoidCorners       = 0;
   cntWallCorner      = 0;
@@ -235,22 +303,30 @@ void mulaiHindarWallUltrasonik(int8_t arahDefault, bool standalone, unsigned lon
   tAvoidPutihSejak   = 0;
   wallPutihAccumMs   = 0;
   tPutihSampelTerakhir = now;
+  tWallLineAktifMulai  = 0;
   cntWallLineHit     = 0;
   tAvoidTotalMulai   = now;
   wallStandaloneMode = standalone;
   resetWallPID();
   resetFilterWall();
 
-  // Jika saat masuk Mode Wall ketiga sensor sudah berada di lantai putih, langsung izinkan deteksi garis
-  float gAwal[3];
-  bacaGelap(gAwal);
-  if (gAwal[0] < SISI_ON && gAwal[1] < TENGAH_ADA && gAwal[2] < SISI_ON) {
-    avoidLineLeft    = true;
-    wallPutihAccumMs = WALL_WHITE_CLEAR_MS;
-  }
-
   // Baca ketiga sensor penuh sekali saat baru masuk mode Wall
   bacaSemuaSensorWallPenuh();
+
+  // Aturan Fase 1 & 2 (dan standalone bila dipicu US tengah):
+  // matikan sensor line selama 2 detik penuh sejak US tengah mendeteksi halangan,
+  // setelah 2 detik nyalakan kembali agar langsung mendeteksi garis hitam & belok.
+  if (!standalone || distDepan <= batasDepanWall) {
+    tWallLineAktifMulai = now + WALL_LINE_MUTE_MS;
+    avoidLineLeft       = false;
+  } else {
+    float gAwal[3];
+    bacaGelap(gAwal);
+    if (gAwal[0] < SISI_ON && gAwal[1] < TENGAH_ADA && gAwal[2] < SISI_ON) {
+      avoidLineLeft    = true;
+      wallPutihAccumMs = WALL_WHITE_CLEAR_MS;
+    }
+  }
 
   int8_t arahDipilih = (arahDefault >= 0) ? +1 : -1;
   if (!standalone) {
@@ -288,16 +364,19 @@ void mulaiHindarWallUltrasonik(int8_t arahDefault, bool standalone, unsigned lon
 
 void resetMisiPenuh() {
   const unsigned long now = millis();
-  batalRancanganMisi();
-  if (modeManual || stateMisi == ST_UJI_TUNING) hentikanRobot(now);
-  bersihkanFlagRuntimeMisi();
-  tahapMisi         = constrain(tahapMulaiDefault, (uint8_t)1, (uint8_t)3);
+  hentikanRobot(now);
+  resetFilterWall();
+  resetWallPID();
+  lastValidDepan = 999.0f;
+  lastValidKiri  = 999.0f;
+  lastValidKanan = 999.0f;
+  tahapMisi         = constrain(tahapMulaiDefault, (uint8_t)1, (uint8_t)4);
   hitCount          = (tahapMisi > 1) ? (int)(tahapMisi - 1) : 0;
   obstaclePassCount = (tahapMisi >= 3) ? 1 : 0;
-  hitDepan          = 0;
+  aktifkanModeUsUntukTahap(tahapMisi);
   arahTerakhir      = 0;
-  tKebalCrossbar    = now + 450UL;
-  tKebalHindar      = now + 600UL;
+  tKebalCrossbar    = 0;
+  tKebalHindar      = 0;
   modePelanSampai   = 0;
   statusLabelUI     = "LURUS STABIL";
   pindahState(ST_IKUTI_GARIS, now);
@@ -306,10 +385,15 @@ void resetMisiPenuh() {
 void siapkanStartMisi(unsigned long now) {
   batalRancanganMisi();
   bersihkanFlagRuntimeMisi();
-  tahapMisi         = constrain(tahapMulaiDefault, (uint8_t)1, (uint8_t)3);
+  resetFilterWall();
+  resetWallPID();
+  lastValidDepan = 999.0f;
+  lastValidKiri  = 999.0f;
+  lastValidKanan = 999.0f;
+  tahapMisi         = constrain(tahapMulaiDefault, (uint8_t)1, (uint8_t)4);
   hitCount          = (tahapMisi > 1) ? (int)(tahapMisi - 1) : 0;
   obstaclePassCount = (tahapMisi >= 3) ? 1 : 0;
-  hitDepan          = 0;
+  aktifkanModeUsUntukTahap(tahapMisi);
   arahTerakhir      = 0;
   tKebalCrossbar    = now + 450UL;
   tKebalHindar      = now + 450UL;
@@ -500,14 +584,24 @@ void jalankanMisi(unsigned long now) {
         }
         setMotor(-(int)((base + kor) * TRIM_KIRI), -(int)((base - kor) * TRIM_KANAN));
 
-        if (belokCabangGanjil && elapsed > 240UL && !cabangGanjilKetemu) {
-          if (g[0] > SISI_ON && g[2] < SISI_OFF) {
+        // Opsi A (Sensor-Driven): tunggu lepas penuh dari garis hitam tebal dulu,
+        // baru aktifkan sensor kiri (A) untuk berhenti tepat saat menemukan cabang kiri
+        // (mundurGanjilMs = 2000 ms menjadi batas aman maksimal).
+        if (!mundurLepasGarisTebal) {
+          if (g[0] < SISI_OFF && g[2] < SISI_OFF) {
+            if (tMundurLepasSejak == 0) tMundurLepasSejak = now;
+            if (now - tMundurLepasSejak >= 80UL) mundurLepasGarisTebal = true;
+          } else {
+            tMundurLepasSejak = 0;
+          }
+        } else if (belokCabangGanjil && !cabangGanjilKetemu) {
+          if (g[0] >= 0.22f && g[2] < 0.14f) {
             cabangGanjilKetemu = true;
             tCabangKetemu      = now;
           }
         }
 
-        const bool cukupCabang = (cabangGanjilKetemu && (now - tCabangKetemu >= 95UL));
+        const bool cukupCabang = (cabangGanjilKetemu && (now - tCabangKetemu >= 65UL));
         const bool cukupWaktu  = (elapsed >= (unsigned long)mundurGanjilMs);
         if (cukupCabang || cukupWaktu) {
           tMundurBrakeMulai = now;
@@ -525,7 +619,7 @@ void jalankanMisi(unsigned long now) {
             modePelanSampai = now + CARI_PELAN_MS_DEF;
             arahTerakhir    = 0;
             pindahState(ST_IKUTI_GARIS, now);
-            setLastMsg("Mundur #1 selesai! Lanjut Tahap #%u.", (unsigned)tahapMisi);
+            setLastMsg("Mundur #1 selesai! Lanjut Tahap #%u (US tetap BYPASS s/d Putar 180°).", (unsigned)tahapMisi);
           }
         }
       }
@@ -552,8 +646,8 @@ void jalankanMisi(unsigned long now) {
         tKebalCrossbar  = now + KEBAL_BALIK_MS;
         modePelanSampai = now + 900UL;
         if (!kunciTahapUji && tahapMisi == 1) tahapMisi = 2;
-        setLastMsg("Cabang kiri #1 masuk! Lanjut Tahap #%u (%s).",
-                   (unsigned)tahapMisi, kunciTahapUji ? "Kunci Uji" : "Auto");
+        setLastMsg("Cabang kiri #1 masuk! Lanjut Tahap #%u (US tetap BYPASS s/d Putar 180°).",
+                   (unsigned)tahapMisi);
         pindahState(ST_IKUTI_GARIS, now);
         if (g[1] < TENGAH_ADA) zonaGaris = ZONA_SENSOR_A;
         if (REM_MS > 0) { remSampai = now + max(40UL, (unsigned long)(REM_MS * 75 / 100)); remR(); }
@@ -620,11 +714,11 @@ void jalankanMisi(unsigned long now) {
       if (ketemu) {
         arahTerakhir    = ARAH_BALIK;
         tKebalCrossbar  = now + KEBAL_BALIK_MS;
-        tKebalHindar    = now + 1000UL;
         modePelanSampai = now + 900UL;
         if (!kunciTahapUji && tahapMisi < 3) tahapMisi = 3;
-        setLastMsg("Putar 180° selesai! Lanjut Tahap #%u (%s).",
-                   (unsigned)tahapMisi, kunciTahapUji ? "Kunci Uji" : "Menuju Finish");
+        aktifkanUsTengahFase2(now);
+        tKebalHindar    = now + 650UL;
+        setLastMsg("Putar 180° selesai! US Tengah aktif -> cari Wall Fase 2.");
         pindahState(ST_IKUTI_GARIS, now);
         if (g[1] < TENGAH_ADA) zonaGaris = (ARAH_BALIK > 0) ? ZONA_SENSOR_C : ZONA_SENSOR_A;
         if (REM_MS > 0) { remSampai = now + max(45UL, (unsigned long)(REM_MS * 75 / 100)); remR(); }
@@ -634,13 +728,63 @@ void jalankanMisi(unsigned long now) {
       if (tp >= 2600UL) {
         arahTerakhir   = ARAH_BALIK;
         tKebalCrossbar = now + KEBAL_BALIK_MS;
-        tKebalHindar   = now + 1000UL;
         if (!kunciTahapUji && tahapMisi < 3) tahapMisi = 3;
+        aktifkanUsTengahFase2(now);
+        tKebalHindar   = now + 650UL;
         pindahState(ST_CARI_GARIS, now);
         break;
       }
 
       putarTempat(ARAH_BALIK);
+      break;
+    }
+
+    case ST_TAHAP3_BELOK_KANAN: {
+      subStatusGaris = "T3-KR";
+      statusLabelUI  = "TAHAP #3: PUTAR KANAN CARI GARIS";
+      // Langsung rem & diam singkat (tanpa maju agar tidak kelewat garis T),
+      // lalu putar kanan (sapuan hingga >180°) sambil terus mencari garis hitam sampai terkunci.
+      const unsigned long tRemSelesai  = 60UL;
+      const unsigned long tStopSelesai = tRemSelesai + 80UL;
+      if (elapsed < tRemSelesai) {
+        remR();
+      } else if (elapsed < tStopSelesai) {
+        stopR();
+      } else {
+        const unsigned long tTurn     = elapsed - tStopSelesai;
+        const unsigned long maxTurnMs = max(2200UL, msSudut(200.0f, +1));
+        float g[3];
+        bacaGelap(g);
+        putarTempat(+1);
+
+        if (!cabangKeluarGaris) {
+          if ((tTurn >= 100UL && g[0] < 0.12f && g[1] < 0.12f && g[2] < 0.12f) || tTurn >= 280UL) {
+            cabangKeluarGaris = true;
+          }
+          break;
+        }
+
+        const bool ketemuGaris = (tTurn >= 180UL) &&
+                                 (g[1] >= TENGAH_ADA || g[2] >= 0.22f || (tTurn >= 420UL && g[0] >= 0.24f));
+        if (ketemuGaris) {
+          arahTerakhir    = +1;
+          tKebalCrossbar  = now + KEBAL_BALIK_MS;
+          modePelanSampai = now + 900UL;
+          if (!kunciTahapUji && tahapMisi < 4) tahapMisi = 4;
+          setLastMsg("Tahap #3 garis terkunci (kanan)! Lanjut Tahap #%u (%s).",
+                     (unsigned)tahapMisi, kunciTahapUji ? "Kunci Uji" : "Menuju Finish");
+          pindahState(ST_IKUTI_GARIS, now);
+          if (g[1] >= TENGAH_ADA)      zonaGaris = ZONA_TENGAH_B;
+          else if (g[2] >= 0.22f)      zonaGaris = ZONA_SENSOR_C;
+          else                         zonaGaris = ZONA_SENSOR_A;
+          if (REM_MS > 0) { remSampai = now + max(40UL, (unsigned long)(REM_MS * 75 / 100)); remR(); }
+        } else if (tTurn >= maxTurnMs) {
+          arahTerakhir   = +1;
+          tKebalCrossbar = now + KEBAL_BALIK_MS;
+          if (!kunciTahapUji && tahapMisi < 4) tahapMisi = 4;
+          pindahState(ST_CARI_GARIS, now);
+        }
+      }
       break;
     }
 
@@ -877,9 +1021,28 @@ void jalankanMisi(unsigned long now) {
       break;
     }
 
+#if 0 // [ARCHIVE WALL_FSM_6STAGE] Logika ACQUIRE serong & counter avoidCorners lama (diarsipkan)
     case ST_UWALL_ACQUIRE: {
-      subStatusGaris = (wallSide < 0) ? "UW-AL" : "UW-AR";
-      statusLabelUI  = (wallSide < 0) ? "WALL: MAJU CARI DINDING KIRI" : "WALL: MAJU CARI DINDING KANAN";
+      const bool diFaseAkhirGaris = (!wallStandaloneMode && avoidCorners >= 2);
+      const unsigned long lurusMs = (avoidCorners >= 1) ? 900UL : 550UL;
+      if (diFaseAkhirGaris || elapsed < lurusMs || (wallStandaloneMode && elapsed >= 1800UL)) {
+        setMotorWallHalus(baseWallSpd, baseWallSpd, 14.0f);
+      } else {
+        const int acqSpd = max(PWM_MIN_GERAK + 6, (int)lroundf((float)baseWallSpd * 0.78f));
+        const int delta  = (avoidCorners >= 1) ? 6 : 10;
+        const int vDalam = max(PWM_MIN_GERAK, acqSpd - delta);
+        const int vLuar  = min(195, acqSpd + delta);
+        if (arahMasuk > 0) setMotorWallHalus(vLuar, vDalam, 12.0f);
+        else               setMotorWallHalus(vDalam, vLuar, 12.0f);
+      }
+      break;
+    }
+#endif
+
+    // PURE WALL: STRAIGHT SEEK (maju lurus tenang tanpa serong melingkar sampai US samping kunci / garis ketemu)
+    case ST_UWALL_ACQUIRE: {
+      subStatusGaris = (wallSide < 0) ? "UW-SL" : "UW-SR";
+      statusLabelUI  = (wallSide < 0) ? "PURE WALL: LURUS CARI DINDING KIRI" : "PURE WALL: LURUS CARI DINDING KANAN";
 
       if (wallTickReady) {
         const float distSide = (wallSide < 0) ? distKiri : distKanan;
@@ -890,36 +1053,22 @@ void jalankanMisi(unsigned long now) {
           cntWallFront = 0;
         }
 
-        // Kunci dinding segera setelah US samping mendeteksi dinding (2x sampel stabil)
+        // Kunci dinding segera setelah US samping mendeteksi permukaan dinding secara stabil
         if (catatDeteksiDindingSamping(distSide)) {
           kunciSetpointWallOtomatis(distSide);
           pindahState(ST_UWALL_FOLLOW_PID, now);
           break;
         }
 
-        const bool diFaseAkhirGaris = (!wallStandaloneMode && avoidCorners >= 2);
-        const unsigned long lurusMs = (avoidCorners >= 1) ? 900UL : 550UL;
-        if (diFaseAkhirGaris || elapsed < lurusMs || (wallStandaloneMode && elapsed >= 1800UL)) {
-          // Pada State 6 (avoidCorners >= 2), selalu melaju lurus agar tidak berbalik ke belakang kotak & siap kunci garis
-          const int acqLurusSpd = diFaseAkhirGaris
-                                      ? max(PWM_MIN_GERAK + 6, (int)lroundf((float)baseWallSpd * 0.85f))
-                                      : baseWallSpd;
-          setMotorWallHalus(acqLurusSpd, acqLurusSpd, 14.0f);
-        } else {
-          // Pasca-sudut ke-1: serong sangat landai agar tidak melingkar balik menjauhi garis
-          const int acqSpd = max(PWM_MIN_GERAK + 6, (int)lroundf((float)baseWallSpd * 0.78f));
-          const int delta  = (avoidCorners >= 1) ? 6 : 10;
-          const int vDalam = max(PWM_MIN_GERAK, acqSpd - delta);
-          const int vLuar  = min(195, acqSpd + delta);
-          if (arahMasuk > 0) setMotorWallHalus(vLuar, vDalam, 12.0f);
-          else               setMotorWallHalus(vDalam, vLuar, 12.0f);
-        }
+        // Anti-Melingkar: selalu melaju lurus tenang (pakai TRIM) agar tidak berputar balik menjauhi garis
+        const int seekSpd = max(PWM_MIN_GERAK + 6, (int)lroundf((float)baseWallSpd * 0.88f));
+        setMotorWallHalus(seekSpd, seekSpd, 12.0f);
 
-        const unsigned long maxAcqMs = diFaseAkhirGaris ? 2800UL : 4000UL;
-        if (!wallStandaloneMode && elapsed >= maxAcqMs) {
+        if (!wallStandaloneMode && elapsed >= 3500UL) {
           arahTerakhir = arahMasuk;
           obstaclePassCount++;
           tSelesaiAvoid = now;
+          bypassSemuaSensorUS();
           pindahState(ST_CARI_GARIS, now);
           break;
         }
@@ -927,18 +1076,19 @@ void jalankanMisi(unsigned long now) {
       break;
     }
 
+    // PURE WALL: FOLLOW (Overdamped PD 12 cm, koridor 11-13 cm, tanpa counter sudut kaku)
     case ST_UWALL_FOLLOW_PID: {
       subStatusGaris = (wallSide < 0) ? "UW-FL" : "UW-FR";
-      statusLabelUI  = (wallSide < 0) ? "SUSUR WALL KIRI (AUTO)" : "SUSUR WALL KANAN (AUTO)";
+      statusLabelUI  = (wallSide < 0) ? "PURE WALL: SUSUR KIRI (12cm)" : "PURE WALL: SUSUR KANAN (12cm)";
 
       if (wallTickReady) {
         const float distSide       = (wallSide < 0) ? distKiri : distKanan;
-        const float wallLostAutoCm = max(24.0f, setpointWallAktif + WALL_AUTO_LOST_DELTA);
+        const float wallLostAutoCm = max(WALL_PURE_LOST_CM, setpointWallAktif + WALL_AUTO_LOST_DELTA);
         const bool  stepJump       = (prevSideWallSample < 75.0f) &&
                                      ((distSide - prevSideWallSample) > WALL_AUTO_STEP_JUMP) &&
                                      (distSide > setpointWallAktif + 6.5f);
 
-        // Prioritas Keselamatan #1: Halangan di depan -> Stop lalu Swing sampai depan lega
+        // Prioritas Keselamatan #1: Halangan di depan -> Stop lalu Front-Swing sampai depan lega
         if (distDepan <= WALL_EMERGENCY_CM || (distDepan <= batasDepanWall && ++cntWallFront >= 2)) {
           pindahStateDenganRemWall(ST_UWALL_TURN_OUT, now);
           break;
@@ -946,22 +1096,20 @@ void jalankanMisi(unsigned long now) {
           cntWallFront = 0;
         }
 
-        // Jika baru saja melakukan Hard Evade / Repel mepet (< 7.5 cm), tahan deteksi sudut 320 ms
-        // agar pantulan miring saat bodi menjauh tidak memicu CORNER_CLEAR / putar balik palsu.
+        // Cooldown pasca Hard Evade / Soft Repel (< 8.5 cm) agar pantulan miring tidak memicu sudut palsu
         if (distSide < WALL_MIN_SAFE_CM) {
           tWallEvadeHoldUntil = now + WALL_EVADE_CORNER_HOLD_MS;
         }
 
-        // Proteksi Zona Buta 45° (Specular Drop Guard):
-        // Bila sebelumnya mepet (< 9.5 cm) lalu tiba-tiba hilang (pantulan miring), tolak corner & dorong menjauh
+        // Proteksi Zona Buta 45° (Specular Drop Guard)
         if (prevSideWallSample < WALL_SPECULAR_GUARD_CM && distSide > wallLostAutoCm) {
           if (++specularGuardCnt <= 3) {
             tWallEvadeHoldUntil = now + WALL_EVADE_CORNER_HOLD_MS;
-            const int crawlSpd = max(PWM_MIN_GERAK + 6, (int)lroundf((float)baseWallSpd * 0.72f));
+            const int crawlSpd = max(PWM_MIN_GERAK + 6, (int)lroundf((float)baseWallSpd * 0.74f));
             const int spdDalam = min(195, crawlSpd + 14);
             const int spdLuar  = max(PWM_MIN_GERAK, crawlSpd - 16);
-            if (wallSide < 0) setMotorWallHalus(spdDalam, spdLuar, 18.0f);
-            else              setMotorWallHalus(spdLuar, spdDalam, 18.0f);
+            if (wallSide < 0) setMotorWallHalus(spdDalam, spdLuar, 16.0f);
+            else              setMotorWallHalus(spdLuar, spdDalam, 16.0f);
             cntWallCorner = 0;
             break;
           }
@@ -969,17 +1117,16 @@ void jalankanMisi(unsigned long now) {
           specularGuardCnt = 0;
         }
 
-        // Deteksi sudut luar (sensor samping tidak detect lagi):
-        // Diblokir sementara bila masih dalam cooldown pasca jaga jarak mepet (anti false-corner).
+        // Deteksi sudut luar murni (sensor samping lepas > 24 cm, 2 sampel berturut-turut)
         if ((distSide > wallLostAutoCm || stepJump) && distDepan > (batasDepanWall + 4.0f)) {
           if (now < tWallEvadeHoldUntil) {
             cntWallCorner = 0;
-            setMotorWallHalus(baseWallSpd, baseWallSpd, 14.0f);
+            setMotorWallHalus(baseWallSpd, baseWallSpd, 12.0f);
             break;
           }
           cntWallCorner++;
           if (cntWallCorner == 1) {
-            setMotorWallHalus(baseWallSpd, baseWallSpd, 14.0f);
+            setMotorWallHalus(baseWallSpd, baseWallSpd, 12.0f);
             break;
           }
           pindahState(ST_UWALL_CORNER_CLEAR, now);
@@ -994,9 +1141,10 @@ void jalankanMisi(unsigned long now) {
       break;
     }
 
+    // PURE WALL: CORNER-HINGE TAHAP 1 (Short Corner-Step ~240 ms seukuran jarak US depan -> poros roda)
     case ST_UWALL_CORNER_CLEAR: {
       subStatusGaris = "UW-CL";
-      statusLabelUI  = "CLEARANCE BODI PANJANG";
+      statusLabelUI  = "PURE WALL: SHORT CORNER-STEP";
 
       if (wallTickReady) {
         const float distSide = (wallSide < 0) ? distKiri : distKanan;
@@ -1007,7 +1155,7 @@ void jalankanMisi(unsigned long now) {
           cntWallFront = 0;
         }
 
-        // Pembatalan false corner hanya di 120 ms awal bila dinding muncul kembali stabil
+        // Pembatalan false corner di 120 ms awal bila dinding muncul kembali stabil
         if (elapsed < 120UL && distSide <= min(setpointWallAktif + 3.5f, 22.0f)) {
           if (++cntWallAda >= 2) {
             kunciSetpointWallOtomatis(distSide);
@@ -1018,7 +1166,7 @@ void jalankanMisi(unsigned long now) {
           cntWallAda = 0;
         }
 
-        setMotorWallHalus(baseWallSpd, baseWallSpd, 16.0f);
+        setMotorWallHalus(baseWallSpd, baseWallSpd, 14.0f);
 
         if (elapsed >= (unsigned long)wallClearanceMs) {
           pindahStateDenganRemWall(ST_UWALL_CORNER_WRAP, now);
@@ -1028,11 +1176,12 @@ void jalankanMisi(unsigned long now) {
       break;
     }
 
+    // PURE WALL: CORNER-HINGE TAHAP 2 (Front-Swing pelan berbasis sensor; jika dinding habis -> lurus tenang)
     case ST_UWALL_CORNER_WRAP: {
       subStatusGaris = (arahMasuk < 0) ? "UW-WL" : "UW-WR";
-      statusLabelUI  = (arahMasuk < 0) ? "SWING SUDUT KIRI (SENSOR)" : "SWING SUDUT KANAN (SENSOR)";
+      statusLabelUI  = (arahMasuk < 0) ? "PURE WALL: SWING SUDUT KIRI" : "PURE WALL: SWING SUDUT KANAN";
 
-      // Front-Swing pelan ke sisi dinding sampai sensor samping mendeteksi dinding baru (tanpa batas minimal)
+      // Front-Swing pelan ke sisi dinding sampai sensor samping mengunci sisi baru
       putarSwingWall(arahMasuk);
 #if 0 // [ARCHIVE TANK PIVOT]
       putarTempat(arahMasuk);
@@ -1049,23 +1198,20 @@ void jalankanMisi(unsigned long now) {
           cntWallFront = 0;
         }
 
-        // Perpendicular-Lock (0 ms minimal timer, sensor-driven murni):
-        // Lacak jarak terdekat selama swing sudut agar tidak keluar terlalu miring di 26-30 cm
+        // Kunci dinding baru begitu US samping masuk <= 18 cm atau melewati titik terdekat (valley)
         if (catatDeteksiDindingSamping(distSide)) {
           if (distSide < wrapMinDist) wrapMinDist = distSide;
           const bool sudahKoridor = (distSide <= WALL_WRAP_LOCK_CM);
           const bool lewatValley  = (wrapMinDist < 28.0f && distSide >= (wrapMinDist + WALL_WRAP_VALLEY_CM));
           if (sudahKoridor || lewatValley) {
-            avoidCorners++;
             kunciSetpointWallOtomatis(distSide);
             pindahStateDenganRemWall(ST_UWALL_FOLLOW_PID, now);
             break;
           }
         }
 
-        // Batas atas aman diperketat (tbw + 60ms) mencegah over-swing ke arah dinding
+        // Batas sudut ~90-95°: jika tidak ada dinding baru, langsung lurus tenang (BUKAN melingkar)
         if (elapsed >= maxWrapMs) {
-          avoidCorners++;
           pindahStateDenganRemWall(ST_UWALL_ACQUIRE, now);
           break;
         }
@@ -1122,14 +1268,16 @@ void jalankanMisi(unsigned long now) {
                          : "Mode Wall berakhir di garis (timeout pivot rejoin).",
                        (arahKeluar < 0) ? "KIRI" : "KANAN");
           } else if (siapKunci) {
+            bypassSemuaSensorUS();
             modePelanSampai = now + WALL_REJOIN_SOFT_LINE_MS;
-            setLastMsg("Rintangan #%d selesai! Pivot %s kunci garis (mode pelan 700ms).",
+            setLastMsg("Wall #%d selesai! Belok %s kunci garis -> Semua US BYPASS.",
                        obstaclePassCount, (arahKeluar < 0) ? "KIRI" : "KANAN");
             pindahState(ST_IKUTI_GARIS, now);
             if (g[1] >= TENGAH_ADA) zonaGaris = ZONA_TENGAH_B;
             else                    zonaGaris = (arahKeluar < 0) ? ZONA_SENSOR_A : ZONA_SENSOR_C;
             if (REM_MS > 0) { remSampai = now + max(40UL, (unsigned long)(REM_MS * 70 / 100)); remR(); }
           } else {
+            bypassSemuaSensorUS();
             pindahState(ST_CARI_GARIS, now);
           }
         }
