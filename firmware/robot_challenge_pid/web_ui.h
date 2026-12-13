@@ -612,7 +612,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
 <script>
 let isRun=false, isMan=false, curRev=0, activeProf='', busyReq=false, pollTmr=null, slTmr=null, toastTmr=null;
 let activeTab=8, pollInFlight=false, pollController=null, pollResumeImmediate=false;
-let historyLastLoad=0, lastHistoryRun=null;
+let historyLastLoad=0, lastHistoryRun=null, historyRefreshPending=false;
 let manualWanted=null, manualSent=null, manualBusy=false, activePad=null;
 let commandVersion=0, commandRequest=null, motionPending=false;
 const pendingSettings=new Map();
@@ -670,7 +670,7 @@ function tab(n){
   document.getElementById('gTitle').innerHTML='🩺 Panduan Cepat (Tab '+n+') <span>▾</span>';
   document.getElementById('gList').innerHTML=(GUIDES[n]||[]).map(x=>'<li>'+x+'</li>').join('');
   if(n===5 && !missionLoaded && !missionEdited) loadMission();
-  if(n===6) loadRunHistory();
+  if(n===6 && !flushHistoryRefresh()) loadRunHistory();
   if(n===7) loadAdvanced();
   if(previous!==n) schedulePoll(0);
 }
@@ -822,6 +822,13 @@ async function applyMission(){
 }
 
 let historyLoading=false;
+function flushHistoryRefresh(){
+  if(!historyRefreshPending || historyLoading || document.hidden || activeTab!==6)return false;
+  historyRefreshPending=false;
+  loadRunHistory();
+  return true;
+}
+
 async function loadRunHistory(){
   if(historyLoading || document.hidden || activeTab!==6)return;
   historyLoading=true;
@@ -836,7 +843,10 @@ async function loadRunHistory(){
       return tr;
     }));
   }catch(e){document.getElementById('runResult').textContent='Riwayat belum terkonfirmasi.';}
-  finally{historyLoading=false;}
+  finally{
+    historyLoading=false;
+    flushHistoryRefresh();
+  }
 }
 
 async function fetchJSON(url, opts={}, timeoutMs=1500, retries=0){
@@ -1339,7 +1349,10 @@ async function pollLoop(){
           applyStatus(d);
           if(activeTab===6){
             if(lastHistoryRun===null)lastHistoryRun=moving;
-            else if(lastHistoryRun && !moving)loadRunHistory();
+            else if(lastHistoryRun && !moving){
+              if(historyLoading || document.hidden || activeTab!==6)historyRefreshPending=true;
+              else loadRunHistory();
+            }
             if(moving && Date.now()-historyLastLoad>=2400)loadRunHistory();
             lastHistoryRun=moving;
           }
@@ -1416,7 +1429,10 @@ async function cmd(c){
   if(busyReq || manualWanted==='stop') return;
   const version=++commandVersion;
   motionPending=c.startsWith('uji_') || ['start','start_mission','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
-  if(motionPending) document.getElementById('btnRun').textContent='STOP';
+  if(motionPending){
+    document.getElementById('btnRun').textContent='STOP';
+    schedulePoll(0);
+  }
   busyReq=true; showToast('Mengirim perintah...');
   if(c==='reset')beginPowerChange();
   renderWallCorrection();
@@ -1445,6 +1461,7 @@ async function cmd(c){
   }finally{
     if(c==='reset')await finishPowerChange();
     commandRequest=null; motionPending=false; busyReq=false; renderWallCorrection();
+    if(isRun||isMan)schedulePoll(0);
   }
 }
 
@@ -1525,6 +1542,7 @@ document.addEventListener('visibilitychange',()=>{
   }else{
     pollResumeImmediate=true;
     schedulePoll(0);
+    flushHistoryRefresh();
   }
 });
 document.querySelectorAll('.gbtn').forEach(b=>{
@@ -1538,6 +1556,7 @@ document.querySelectorAll('.gbtn').forEach(b=>{
     activePad=b;
     b.classList.add('on');
     manualWanted=action;
+    schedulePoll(0);
     sendManual();
   };
   b.addEventListener('pointerdown',e=>{
