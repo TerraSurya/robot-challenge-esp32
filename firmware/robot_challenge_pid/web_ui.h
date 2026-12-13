@@ -118,7 +118,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <span id="bSt" class="pill mono">SIAP</span>
         <span id="bSig" class="pill sig mono">-- ms</span>
       </div>
-      <div class="sub mono">Kotak:#<b id="vHit">0</b>/2 · Wall:#<b id="vObs">0</b>/2 · Zona:<b id="vSub">Z0-TB</b> (<span id="vPos">0.00</span>cm)</div>
+      <div class="sub mono">Tahap:#<b id="vStg">1</b><span id="vLck"></span> · Kotak:#<b id="vHit">0</b>/2 · Wall:#<b id="vObs">0</b>/2 · Zona:<b id="vSub">Z0-TB</b> (<span id="vPos">0.00</span>cm)</div>
     </div>
     <div style="display:flex;align-items:center;gap:7px">
       <button class="info-btn" onclick="openInfo(true)" title="Panduan Tuning">i</button>
@@ -240,6 +240,20 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   <div class="row">
     <span id="msgBar" class="sub" style="color:var(--wn);flex:1">Menghubungkan ke ESP32...</span>
     <button class="btn" style="padding:5px 10px;font-size:11.5px" onclick="cmd('rmisi')">↺ Ulang Misi (0)</button>
+  </div>
+
+  <!-- PEMILIH TAHAP MISI & LOCK TESTING -->
+  <div class="card" style="padding:8px 10px">
+    <div class="row" style="margin-bottom:5px">
+      <span class="lbl" style="font-size:11.5px">🎯 Tahap Awal START (Otomatis Mulai Dari Sini)</span>
+      <span id="stgBadge" class="pill mono">Tahap #1</span>
+    </div>
+    <div class="grid3">
+      <button id="stgB1" class="btn pri" style="padding:6px 4px;font-size:11px" onclick="setStageStart(1)">#1 Mundur+Kiri</button>
+      <button id="stgB2" class="btn" style="padding:6px 4px;font-size:11px" onclick="setStageStart(2)">#2 Putar 180°</button>
+      <button id="stgB3" class="btn" style="padding:6px 4px;font-size:11px" onclick="setStageStart(3)">#3 Finish Hitam</button>
+    </div>
+    <label class="chk" style="margin-top:6px"><input type="checkbox" id="stlck" onchange="sp('stlck',this.checked?1:0)"> <span><b>🔒 Kunci Tahap Ini</b> (Saat testing, tetap ulang di tahap terpilih tanpa harus ulang dari #1)</span></label>
   </div>
 
   <nav class="tabs" aria-label="Navigasi utama">
@@ -381,69 +395,74 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
       </div>
     </div>
     <div class="card">
-      <div class="lbl" style="margin-bottom:6px;color:var(--wn)">🧱 Wall Follower Ultrasonik 3-Sensor (Depan · Kiri · Kanan)</div>
-      <div class="sub" style="margin-bottom:8px">Sensor Kiri &amp; Kanan <b>hanya aktif di Mode Wall</b> (tidak mengganggu kecepatan 7-Zona Line Follower). Berangkat: hindar Kiri → susur <b>US Kanan</b>. Pulang: hindar Kanan → susur <b>US Kiri</b>. Fail-safe otomatis bila sisi tujuan terblokir &lt;10 cm.</div>
+      <div class="lbl" style="margin-bottom:6px;color:var(--wn)">🧱 Wall Follower Reaktif (Sensor-Driven 3-US)</div>
+      <div class="sub" style="margin-bottom:8px">Sensor Kiri &amp; Kanan <b>hanya aktif di Mode Wall</b>. Alur berbasis sensor: <b>Depan Detect &rarr; Berhenti &rarr; Swing s/d Depan Lega</b> (+ Auto Back-Off jika masih detect) &rarr; <b>Susur Koridor 10–14 cm &amp; Pelurus Sudut Otomatis</b> s/d Samping Lepas &rarr; <b>Clearance &amp; Perpendicular-Lock Swing</b> &rarr; <b>Ketemu Garis Pasti Belok Kiri/Kanan</b>.</div>
 
       <div class="msec" style="margin-bottom:9px">
         <div class="row">
-          <span class="lbl" style="font-size:11.5px">Live Telemetry PID Wall</span>
+          <span class="lbl" style="font-size:11.5px">Live Telemetry Auto-Lock Wall</span>
           <span id="wTelSide" class="pill mono">SIAGA</span>
         </div>
         <div class="sub mono" style="margin-top:4px">
-          Err:<b id="wTelErr">0.00</b> cm · PID:<b id="wTelPid">0.0</b> · Sudut:<b id="wTelCrn">0</b> · Ambang AUTO:<b id="wTelUb">20.0</b> cm
+          Target AUTO:<b id="wTelSp">13.0</b> cm · Err:<b id="wTelErr">0.00</b> · PID:<b id="wTelPid">0.0</b> · Sudut:<b id="wTelCrn">0</b> · Garis:<b id="wTelLine">SIAP</b> · Ambang:<b id="wTelUb">20.0</b> cm
         </div>
       </div>
 
-      <label class="row" style="margin-bottom:6px"><span class="lbl">Arah untuk Uji Sudut / 90°</span>
+      <label class="row" style="margin-bottom:6px"><span class="lbl">Arah untuk Uji Front-Swing / 90°</span>
         <select id="wallDir"><option value="l">Kiri (Start)</option><option value="r">Kanan (Balik)</option></select>
       </label>
 
       <div class="row"><span class="lbl">Jarak Mulai Belok Depan (cm)</span><div class="step"><button onclick="step('bdp',-0.5)">-</button><span id="l_bdp" class="mono">20.0</span><button onclick="step('bdp',0.5)">+</button><button class="btn run-test" onclick="cmd('uji_bdp')" aria-label="Uji jarak mulai belok depan">Run</button></div></div>
       <input id="bdp" type="range" min="10" max="32" step="0.5" oninput="sp('bdp',this.value)">
       <div class="opt-note wn">
-        <b>📌 Dipakai ketika:</b> Robot terlambat mendeteksi muka Wall 30cm (terlalu mepet saat mulai belok) atau mulai menghindar terlalu jauh.<br>
+        <b>📌 Dipakai ketika:</b> Robot terlambat mendeteksi muka Wall 30cm (terlalu mepet saat mulai swing) atau mulai menghindar terlalu jauh.<br>
         <b>💡 Sebaiknya:</b> Standar <b>20.0 cm</b>. Naikkan ke <b>21–24 cm</b> jika hidung hampir menyerempet muka kotak.
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Target Jarak Samping / Setpoint (cm)</span><div class="step"><button onclick="step('spw',-0.5)">-</button><span id="l_spw" class="mono">13.0</span><button onclick="step('spw',0.5)">+</button></div></div>
-      <input id="spw" type="range" min="7" max="22" step="0.5" oninput="sp('spw',this.value)">
-      <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Robot menyusuri dinding terlalu mepet (&lt;9 cm) atau terlalu melebar dari sisi kotak 30cm.<br>
-        <b>💡 Sebaiknya:</b> Standar <b>13.0 cm</b> (aman di atas zona darurat 7.5 cm dan stabil di rentang baca HC-SR04).
+      <div class="opt-note ok" style="margin-top:8px">
+        <b>⚡ Kecepatan Jalan Susur Wall = Tenaga Jalan Tab 1:</b> Saat menyusur lurus &amp; clearance bodi, robot otomatis memakai kecepatan default Tab 1 (<b>Tenaga Jalan</b>) lalu <b>berhenti penuh</b> setiap sebelum belok <b>Front-Swing pelan</b> di bawah.
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Kecepatan Susur Wall (PWM)</span><div class="step"><button onclick="step('wspd',-2)">-</button><span id="l_wspd" class="mono">78</span><button onclick="step('wspd',2)">+</button><button class="btn run-test" onclick="cmd('uji_wspd')" aria-label="Uji kecepatan wall">Run</button></div></div>
-      <input id="wspd" type="range" min="62" max="150" step="2" oninput="sp('wspd',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Kecepatan Front-Swing Pelan (PWM)</span><div class="step"><button onclick="step('wswg',-2)">-</button><span id="l_wswg" class="mono">68</span><button onclick="step('wswg',2)">+</button><button class="btn run-test" onclick="cmd('uji_wswing')" aria-label="Uji kecepatan front swing">Run</button></div></div>
+      <input id="wswg" type="range" min="52" max="130" step="2" oninput="sp('wswg',this.value)">
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Gerak susur dinding terlalu lambat (baterai lemah) atau terlalu cepat hingga melebar di sudut kotak.<br>
-        <b>💡 Sebaiknya:</b> Standar <b>78</b>. Kisaran stabil <b>72–88</b> agar pembacaan 40 Hz ultrasonik presisi.
+        <b>📌 Dipakai ketika:</b> Ayunan bodi depan saat belok wall (setelah berhenti) masih terlalu cepat atau kurang tenaga.<br>
+        <b>💡 Sebaiknya:</b> Standar <b>68</b> (pelan &amp; halus agar pembacaan 40 Hz sensor US samping maksimal saat mengunci dinding).
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Respons Belok Wall / Kp Wall</span><div class="step"><button onclick="step('kpw',-0.1)">-</button><span id="l_kpw" class="mono">1.20</span><button onclick="step('kpw',0.1)">+</button></div></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">Batas Aman / Uji Front-Swing 90° (ms)</span><div class="step"><button onclick="step('tbw',-20)">-</button><span id="l_tbw" class="mono">820</span><button onclick="step('tbw',20)">+</button><button class="btn run-test" onclick="cmd('uji_wswing')" aria-label="Uji front swing 90 derajat">Run</button></div></div>
+      <input id="tbw" type="range" min="250" max="1800" step="20" oninput="sp('tbw',this.value)">
+      <div class="opt-note">
+        <b>📌 Dipakai ketika:</b> Saat misi nyata, belok awal mengikuti <b>US Depan lega</b> &amp; belok sudut mengikuti <b>US Samping detect</b> tanpa menunggu timer. Nilai ini menjadi <b>batas aman maks ~90°</b> (bila dinding samping habis) &amp; durasi tombol <b>Run</b> tes swing.<br>
+        <b>💡 Sebaiknya:</b> Standar <b>820 ms</b> (sesuaikan hingga tombol <b>Run</b> berayun pas ~90°).
+      </div>
+
+      <div class="row" style="margin-top:8px"><span class="lbl">Respons Belok Wall / Kp Wall</span><div class="step"><button onclick="step('kpw',-0.1)">-</button><span id="l_kpw" class="mono">2.40</span><button onclick="step('kpw',0.1)">+</button></div></div>
       <input id="kpw" type="range" min="0.20" max="4.00" step="0.10" oninput="sp('kpw',this.value)">
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Robot lambat kembali ke jarak setpoint (naikkan) atau mengayun kiri-kanan di sepanjang dinding (turunkan).<br>
-        <b>💡 Sebaiknya:</b> Standar <b>1.20</b> (kisaran <b>0.90–1.60</b>).
+        <b>📌 Dipakai ketika:</b> Robot lambat kembali ke koridor <b>10–14 cm</b> saat keluar terlalu dekat/jauh (naikkan) atau agresif memantul (turunkan).<br>
+        <b>💡 Sebaiknya:</b> Standar <b>2.40</b> (di dalam 10–14 cm otomatis melembut anti zig-zag).
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Peredam Goyang Wall / Kd Wall</span><div class="step"><button onclick="step('kdw',-0.05)">-</button><span id="l_kdw" class="mono">0.40</span><button onclick="step('kdw',0.05)">+</button></div></div>
+      <div class="row" style="margin-top:8px"><span class="lbl">Pelurus Sudut Wall / Kd Wall</span><div class="step"><button onclick="step('kdw',-0.05)">-</button><span id="l_kdw" class="mono">0.85</span><button onclick="step('kdw',0.05)">+</button></div></div>
       <input id="kdw" type="range" min="0.00" max="2.50" step="0.05" oninput="sp('kdw',this.value)">
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Bodi masih bergelombang (overshoot) saat meluruskan diri sejajar dinding.<br>
-        <b>💡 Sebaiknya:</b> Standar <b>0.40</b>. Naikkan ke <b>0.55–0.80</b> bila susur dinding bergelombang.
+        <b>📌 Dipakai ketika:</b> Hidung robot masih menabrak atau melenceng saat keluar belokan miring (naikkan untuk memperkuat <i>Heading-Rate Straightener</i>).<br>
+        <b>💡 Sebaiknya:</b> Standar <b>0.85</b>. Naikkan ke <b>0.95–1.20</b> bila sudut belok awal sering tidak pas.
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Jeda Lewati Sudut / Clearance (ms)</span><div class="step"><button onclick="step('wclr',-10)">-</button><span id="l_wclr" class="mono">200</span><button onclick="step('wclr',10)">+</button><button class="btn run-test" onclick="cmd('uji_wsudut')" aria-label="Uji clearance dan pivot 90 derajat sudut wall">Run</button></div></div>
-      <input id="wclr" type="range" min="40" max="400" step="10" oninput="sp('wclr',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Jeda Lewati Sudut / Clearance Bodi (ms)</span><div class="step"><button onclick="step('wclr',-10)">-</button><span id="l_wclr" class="mono">340</span><button onclick="step('wclr',10)">+</button><button class="btn run-test" onclick="cmd('uji_wsudut')" aria-label="Uji clearance dan front swing 90 derajat sudut wall">Run</button></div></div>
+      <input id="wclr" type="range" min="80" max="900" step="10" oninput="sp('wclr',this.value)">
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Ekor/roda belakang masih menyerempet ujung sudut kotak saat bodi mulai putar 90° di tempat (naikkan) atau jarak maju melewati sudut kejauhan (turunkan).<br>
-        <b>💡 Sebaiknya:</b> Standar <b>200 ms</b>. Klik <b>Run</b> untuk melihat urutan <i>Maju Clearance → Rem → Putar 90° di Tempat</i> secara langsung.
+        <b>📌 Dipakai ketika:</b> Karena bodi panjang &amp; sensor US di depan, setelah US lewat ujung kotak roda belakang masih harus maju sebelum Front-Swing. Naikkan bila roda belakang menyenggol sudut kotak; turunkan bila beloknya terlalu jauh lewat sudut.<br>
+        <b>💡 Sebaiknya:</b> Standar <b>340 ms</b>. Klik <b>Run</b> untuk tes urutan <i>Maju Clearance (Tab 1) &rarr; Berhenti Penuh &rarr; Front-Swing Pelan 90°</i> secara langsung.
       </div>
 
-      <!-- [ARCHIVE ARC CORNER] Slider busur mobil lama (wfd, tbw) disembunyikan karena sudut kini memakai Tank Pivot 90° -->
+      <!-- [ARCHIVE SETPOINT/WALL_SPEED/ARC CORNER] Slider wspd (diganti kecepatan Tab 1), spw (Auto-Lock) & wfd disembunyikan agar kompatibilitas config tetap terjaga -->
       <div style="display:none">
+        <span id="l_wspd">92</span><input id="wspd" type="range" min="60" max="175" step="2" value="92">
+        <span id="l_spw">13.0</span><input id="spw" type="range" min="7" max="22" step="0.5" value="13.0">
         <span id="l_wfd">0.68</span><input id="wfd" type="range" min="0.45" max="0.85" step="0.02" value="0.68">
-        <span id="l_tbw">680</span><input id="tbw" type="range" min="300" max="1200" step="20" value="680">
       </div>
 
       <div class="row" style="margin-top:8px">
@@ -463,13 +482,13 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <button class="btn" onclick="cmd('tes_av_r')">🧪 Tes Hindar Kanan (Balik)</button>
       </div>
       <div class="wiz" style="margin-top:7px">
-        <button class="btn pri" onclick="cmd('run_wall_l')">🧱 Susur Kiri Saja (Terus)</button>
-        <button class="btn pri" onclick="cmd('run_wall_r')">🧱 Susur Kanan Saja (Terus)</button>
+        <button class="btn pri" onclick="cmd('run_wall_l')">🧱 Susur Kiri (s/d Garis)</button>
+        <button class="btn pri" onclick="cmd('run_wall_r')">🧱 Susur Kanan (s/d Garis)</button>
       </div>
       <div class="opt-note ok">
         <b>📌 Bedanya 2 baris tombol di atas:</b><br>
-        • <b>🧪 Tes Hindar Kiri / Kanan:</b> Menjalankan manuver hindar obstacle 30cm penuh lalu otomatis <b>kembali ke garis hitam</b>.<br>
-        • <b>🧱 Susur Kiri / Kanan Saja (Terus):</b> <b>Mode Wall Follower murni</b> tanpa berhenti di garis — sangat cocok untuk men-tuning <i>Setpoint</i>, <i>Kp/Kd Wall</i>, dan <i>Clearance Sudut</i> langsung di samping dinding/kotak!
+        • <b>🧪 Tes Hindar Kiri / Kanan:</b> Menjalankan mode Wall murni berbasis sensor lalu otomatis <b>kunci garis &amp; lanjut mengikuti garis</b>.<br>
+        • <b>🧱 Susur Kiri / Kanan (s/d Garis):</b> Menyusur dinding dengan menjaga jarak aman lalu otomatis <b>mengakhiri Mode Wall &amp; berhenti tepat di garis</b> begitu sensor line menyentuh garis hitam!
       </div>
 
       <!-- [ARCHIVE STATIC WALL] Kontrol wall trapesium statis & panel koreksi/tenaga lama dikomentari (tidak dihapus).
@@ -485,31 +504,49 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
     </div>
 
     <div class="card">
-      <div class="lbl" style="margin-bottom:6px;color:var(--ac)">⬛ Pengaturan Tanda Khusus (3 Sensor Hitam)</div>
-      <div class="sub" style="margin-bottom:8px">Algo Ganjil/Genap dinonaktifkan: saat 3 sensor hitam, robot maju (x) → mundur (y) → kecepatan terpelan cari jalur.</div>
-      <div class="row"><span class="lbl">Durasi Maju Tanda Khusus / x (ms)</span><span id="l_tpush" class="val mono">120</span></div>
+      <div class="lbl" style="margin-bottom:6px;color:var(--ac)">⬛ Garis Hitam Horizontal (3 Tahap: #1 → #2 → #3)</div>
+      <div class="sub" style="margin-bottom:8px">Deteksi <i>Windowed 3-Sensor + Pre-Brake</i> (tahan banting meski masuk miring): <b>#1</b> Dorong → Mundur → Belok Kiri · <b>#2</b> Dorong → Mundur Aman → Putar 180° · <b>#3</b> Rem &amp; Berhenti Finish.</div>
+      <div class="row"><span class="lbl">Durasi Dorong Kotak / x (ms)</span><div class="step"><button onclick="step('tpush',-20)">-</button><span id="l_tpush" class="mono">120</span><button onclick="step('tpush',20)">+</button></div></div>
       <input id="tpush" type="range" min="0" max="600" step="20" oninput="sp('tpush',this.value)">
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Setelah 3 sensor menyentuh garis hitam tidur, robot perlu maju sebentar sebelum mundur.<br>
-        <b>💡 Sebaiknya:</b> Standar <b>120 ms</b>. Sesuaikan durasi maju (x) sebelum fase mundur dimulai.
+        <b>📌 Dipakai ketika:</b> Robot mendorong kotak dari garis horizontal masuk ke area target (#1 dan #2).<br>
+        <b>💡 Sebaiknya:</b> Standar <b>120 ms</b> (pakai tenaga dorong konstan agar tidak berubah walau <i>Kecepatan Jalan</i> diubah). Isi <b>0</b> jika ingin langsung rem di garis.
       </div>
 
-      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Mundur Tanda Khusus / y (ms)</span><span id="l_tmund" class="val mono">620</span></div>
-      <input id="tmund" type="range" min="250" max="1500" step="30" oninput="sp('tmund',this.value)">
+      <div class="row" style="margin-top:8px"><span class="lbl">Durasi Mundur Tahap #1 (ms)</span><div class="step"><button onclick="step('tmund',-20)">-</button><span id="l_tmund" class="mono">620</span><button onclick="step('tmund',20)">+</button></div></div>
+      <input id="tmund" type="range" min="200" max="1500" step="20" oninput="sp('tmund',this.value)">
+      <label class="chk"><input type="checkbox" id="bcab" checked onchange="sp('bcab',this.checked?1:0)"> <span><b>Belok kiri masuk cabang setelah mundur #1</b> (matikan hanya jika tes mundur lurus)</span></label>
+
+      <div class="row" style="margin-top:8px"><span class="lbl">Mundur Aman Sebelum Putar 180° Tahap #2 (ms)</span><div class="step"><button onclick="step('taman',-20)">-</button><span id="l_taman" class="mono">220</span><button onclick="step('taman',20)">+</button></div></div>
+      <input id="taman" type="range" min="0" max="600" step="20" oninput="sp('taman',this.value)">
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Robot mundur (y) setelah tanda khusus sebelum masuk mode kecepatan terpelan untuk mencari jalur belok atau lurus.<br>
-        <b>💡 Sebaiknya:</b> Standar <b>620 ms</b>. Sesuaikan agar saat berhenti mundur posisi sensor siap mencari jalur berikutnya dengan pelan.
+        <b>📌 Dipakai ketika:</b> Bodi/kotak di Tahap #2 masih tersenggol saat mulai putar balik 180°. Naikkan +40 ms jika perlu ruang mundur lebih lega.
       </div>
 
-      <div class="sub"><button class="btn" style="padding:4px 9px;font-size:11px;margin-top:4px" onclick="cmd('tes180')">🧪 Uji Maju (x) → Mundur (y) → Cari Pelan</button></div>
+      <label class="row" style="margin-top:8px"><span class="lbl">Arah Putar Balik 180° (Tahap #2)</span>
+        <select id="pdir" onchange="sp('pdir',this.value)">
+          <option value="1">Kanan (CW · Bawaan)</option>
+          <option value="-1">Kiri (CCW)</option>
+        </select>
+      </label>
 
-      <div style="display:none">
-        <input type="checkbox" id="bcab" checked onchange="sp('bcab',this.checked?1:0)">
+      <label class="row" style="margin-top:8px"><span class="lbl">Penanda Finish (Tahap #3)</span>
+        <select id="mfin" onchange="sp('mfin',this.value)">
+          <option value="1">Garis Hitam Horizontal #3 (Bawaan)</option>
+          <option value="0">Garis Hitam #3 atau Area Putih</option>
+          <option value="2">Area Putih Saja</option>
+        </select>
+      </label>
+
+      <div class="wiz" style="margin-top:9px">
+        <button class="btn" onclick="cmd('tes_t1')">🧪 Uji #1 (Dorong→Mundur→Kiri)</button>
+        <button class="btn" onclick="cmd('tes_t2')">🧪 Uji #2 (Dorong→Aman→180°)</button>
       </div>
-      <label class="chk"><input type="checkbox" id="sfin" checked onchange="sp('sfin',this.checked?1:0)"> <span><b>Berhenti otomatis tepat di garis Finish setelah misi selesai</b></span></label>
+
+      <label class="chk"><input type="checkbox" id="sfin" checked onchange="sp('sfin',this.checked?1:0)"> <span><b>Berhenti otomatis di Finish setelah Tahap #3</b></span></label>
       <div class="opt-note">
-        <b>📌 Dipakai ketika:</b> Robot harus berhenti otomatis di zona putih Finish setelah melewati 2 kotak dan 2 wall 30cm.<br>
-        <b>💡 Sebaiknya:</b> <b>Centang (ON)</b> saat lomba penuh; matikan hanya saat tes jalur tanpa Finish.
+        <b>📌 Dipakai ketika:</b> Robot harus langsung mengerem &amp; berhenti di garis horizontal ke-3 (Finish).<br>
+        <b>💡 Sebaiknya:</b> <b>Centang (ON)</b> saat lomba penuh maupun tes Finish #3.
       </div>
     </div>
   </div>
@@ -618,9 +655,9 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <li><b>Memantul kiri-kanan (a &harr; c) di jalan lurus:</b> Turunkan <b>Kp</b> ke 0.45–0.55 dan naikkan <b>Balas-Setir (Kd)</b> ke 1.15–1.35 agar bodi langsung lurus sebelum menyeberang tengah.</li>
         <li><b>Keluar tikungan tajam goyang/kebablasan:</b> Naikkan <b>Lama Rem Penahan</b> (Tab 2) ke 100–130 ms (otomatis memperkuat <i>Early Brake</i> di sensor tepi!).</li>
         <li><b>Melebar di tikungan U/C:</b> Turunkan <b>Kecepatan Roda Luar</b> (0.75) atau naikkan <b>Tarikan Mundur Roda Dalam</b> (0.15).</li>
-        <li><b>Menyerempet muka/sudut depan Wall 30cm:</b> Naikkan <b>Jarak Mulai Belok Depan (bdp)</b> ke 21–24 cm atau naikkan <b>Setpoint Jarak Samping (spw)</b> ke 14–15 cm di Tab 3.</li>
+        <li><b>Menyerempet muka/sudut depan Wall 30cm:</b> Naikkan <b>Jarak Mulai Belok Depan (bdp)</b> ke 21–24 cm di Tab 3, atau perpanjang <b>Durasi Front-Swing 90° (tbw)</b> agar ayunan cukup lebar.</li>
         <li><b>Goyang kiri-kanan saat menyusuri dinding:</b> Turunkan <b>Kp Wall</b> (-0.15) atau naikkan <b>Kd Wall</b> (+0.10) di Tab 3. Uji pakai tombol <b>🧱 Susur Kiri/Kanan Saja</b>.</li>
-        <li><b>Ekor menyerempet ujung sudut kotak saat pivot 90°:</b> Naikkan <b>Jeda Lewati Sudut (wclr)</b> (+30–50 ms), dan pastikan <b>Uji 90°</b> (<code>mdl</code>/<code>mdk</code>) berputar pas 90°.</li>
+        <li><b>Roda belakang menyenggol sudut kotak saat Front-Swing 90°:</b> Naikkan <b>Clearance Bodi (wclr)</b> (+40–80 ms), lalu uji dengan <b>Run</b> pada <b>wclr</b> &amp; <b>tbw</b>.</li>
         <li><b>Kotak kurang masuk target:</b> Tambah <b>Durasi Maju Tanda Khusus (x)</b> (+40 ms) di Tab 3.</li>
       </ul>
     </div>
@@ -647,9 +684,9 @@ const GUIDES={
     '<b>Robot melebar/keluar jalur di tikungan huruf U/C:</b> Turunkan <b>Roda Luar</b> (0.75) atau naikkan <b>Tarikan Mundur Roda Dalam</b> (0.15).'
   ],
   3:[
-    '<b>Cek 3 sensor dulu saat STOP:</b> Dekatkan tangan ke <b>US Kiri (19/21)</b>, <b>US Depan (5/18)</b>, dan <b>US Kanan (22/23)</b> di kartu atas untuk memastikan ketiganya terbaca akurat tanpa crosstalk.',
-    '<b>Tuning PID dinding &amp; pivot 90° lebih cepat:</b> Kalibrasi dulu <b>Uji 90°</b> (<code>mdl</code>/<code>mdk</code>) agar pivot pas siku, lalu taruh robot sejajar dinding dan klik <b>🧱 Susur Kiri / Kanan Saja (Terus)</b> untuk atur <b>Setpoint (spw)</b>, <b>Kp/Kd Wall</b>, dan <b>Clearance Sudut (wclr)</b>.',
-    '<b>Uji hindar penuh di lintasan:</b> Klik <b>🧪 Tes Hindar Kiri (Start)</b> atau <b>🧪 Tes Hindar Kanan (Balik)</b> untuk melihat manuver memutari Wall 30cm hingga kembali ke garis hitam.'
+    '<b>Tes 1 tahap tanpa ulang dari Start:</b> Gunakan pemilih <b>🎯 Tahap Awal START</b> (#1, #2, #3) &amp; centang <b>🔒 Kunci Tahap Ini</b>. Setiap tekan START robot langsung mulai dari tahap itu!',
+    '<b>Wall Reaktif (Zero Blind-Spot Garis):</b> Semua fase Mode Wall selalu memantau <b>3x TCRT5000</b> tanpa timer mutlak. Begitu menemukan garis hitam setelah lepas garis awal, mode Wall langsung berakhir &amp; berputar <b>Kiri (Fase 1) / Kanan (Fase 2)</b> mengunci garis.',
+    '<b>Uji garis horizontal (#1 / #2):</b> Klik <b>🧪 Uji #1</b> atau <b>🧪 Uji #2</b> di Tab 3 untuk menyetel <b>Dorong Kotak</b>, <b>Mundur #1</b>, dan <b>Mundur Aman #2</b>.'
   ],
   4:[
     '<b>Tips aman di lapangan:</b> Simpan setelan yang sudah stabil ke <b>Profil A</b> sebelum mencoba kecepatan lebih tinggi di <b>Profil B</b>.',
@@ -721,7 +758,7 @@ const advancedGroups=[
     ['coff','Jeda awal','ms',30,800,'Waktu antara pulsa di awal pencarian. Pendekkan agar robot lebih responsif. Panjangkan agar geraknya lebih tenang.'],
     ['ceco','Jeda hemat','ms',30,1000,'Jeda setelah pencarian berlangsung sekitar 6,8 detik. Panjangkan untuk mengurangi frekuensi pulsa.']], 'uji_cari','Run cari garis'],
   ['Tanda khusus','Uji mundur menunggu ketiga sensor mendeteksi hitam sebelum motor bergerak.',[
-    ['blackms','Konfirmasi hitam','ms',30,1000,'Lama tiga sensor harus membaca hitam terus-menerus. Naikkan bila noda sering memicu aksi. Turunkan bila tanda asli sering terlewat.'],
+    ['blackms','Konfirmasi hitam','ms',15,1000,'Lama tiga sensor harus membaca hitam terus-menerus (standar cepat 22 ms). Naikkan bila noda sering memicu aksi. Turunkan bila tanda asli sering terlewat.'],
     ['revpwm','PWM mundur','PWM',0,150,'Tenaga mundur setelah tanda terbaca. Isi 0 untuk otomatis, atau 58–150 untuk override. Turunkan bila mundur terasa menyentak.']], 'uji_mundur','Run mundur'],
   ['Finish','Untuk uji sensor, geser robot dari garis ke area putih dengan tangan.',[
     ['finms','Konfirmasi putih','ms',80,1800,'Lama tiga sensor harus membaca putih. Naikkan bila robot berhenti di celah putih pendek. Turunkan bila terlambat berhenti di finish.']], 'uji_finish','Uji sensor finish'],
@@ -995,6 +1032,15 @@ function applyStatus(d){
   document.getElementById('bSt').textContent=isMan?'MANUAL':d.st;
   document.getElementById('vHit').textContent=d.hit;
   document.getElementById('vObs').textContent=d.obs;
+  if(d.stg!==undefined){
+    document.getElementById('vStg').textContent=d.stg;
+    document.getElementById('vLck').textContent=d.stlck?'🔒':'';
+    const bdg=document.getElementById('stgBadge');
+    if(bdg){
+      const nm={1:'#1 Mundur+Kiri',2:'#2 Putar 180°',3:'#3 Menuju Finish'}[d.stg]||('Tahap #'+d.stg);
+      bdg.textContent=nm+(d.stlck?' 🔒':'');
+    }
+  }
   document.getElementById('vSub').textContent=d.sub||'-';
   document.getElementById('vPos').textContent=(d.pos!==undefined)?d.pos.toFixed(2):'0.00';
   document.getElementById('msgBar').textContent=d.msg;
@@ -1072,17 +1118,24 @@ function applyStatus(d){
       uBar.className='bar'; uSt.textContent='JAUH'; uSt.style.color='var(--ac)';
     }
   }
-  const spVal=(currentConfig&&currentConfig.spw)?Number(currentConfig.spw):13.0;
+  const activeSp=(d.wsp!==undefined)?Number(d.wsp):((currentConfig&&currentConfig.spw)?Number(currentConfig.spw):13.0);
   const ws=(d.wside!==undefined)?d.wside:0;
-  updateSideSensorUI('L', d.uk!==undefined?d.uk:999, d.ukr!==undefined?d.ukr:999, spVal, ws<0, ws>0);
-  updateSideSensorUI('R', d.ur!==undefined?d.ur:999, d.urr!==undefined?d.urr:999, spVal, ws>0, ws<0);
+  updateSideSensorUI('L', d.uk!==undefined?d.uk:999, d.ukr!==undefined?d.ukr:999, activeSp, ws<0, ws>0);
+  updateSideSensorUI('R', d.ur!==undefined?d.ur:999, d.urr!==undefined?d.urr:999, activeSp, ws>0, ws<0);
   const wSideEl=document.getElementById('wTelSide');
   if(wSideEl){
     wSideEl.textContent=ws<0?'SUSUR US KIRI':ws>0?'SUSUR US KANAN':'SIAGA';
     wSideEl.style.color=ws!==0?'var(--ok)':'var(--mt)';
+    document.getElementById('wTelSp').textContent=activeSp.toFixed(1);
     document.getElementById('wTelErr').textContent=(d.werr!==undefined)?d.werr.toFixed(2):'0.00';
     document.getElementById('wTelPid').textContent=(d.wpid!==undefined)?d.wpid.toFixed(1):'0.0';
     document.getElementById('wTelCrn').textContent=(d.wcrn!==undefined)?d.wcrn:0;
+    const wLineEl=document.getElementById('wTelLine');
+    if(wLineEl){
+      const siap=!!d.wline;
+      wLineEl.textContent=siap?'SIAP':'TUNGGU';
+      wLineEl.style.color=siap?'var(--ok)':'var(--wn)';
+    }
     document.getElementById('wTelUb').textContent=ub.toFixed(1);
   }
 
@@ -1104,13 +1157,14 @@ async function loadConfig(){
       const ubEl=document.getElementById('wTelUb');
       if(ubEl) ubEl.textContent=Number(c.ub).toFixed(1);
     }
-    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','spw','wspd','kpw','kdw','wclr','wfd','tbw','tpush','tmund','mdk','mdl'].forEach(k=>{
+    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','spw','wspd','wswg','kpw','kdw','wclr','wfd','tbw','tpush','tmund','taman','pdir','mfin','mdk','mdl'].forEach(k=>{
       if(c[k]!==undefined){
         const el=document.getElementById(k); if(el)el.value=c[k];
         const lb=document.getElementById('l_'+k); if(lb)lb.textContent=c[k];
       }
     });
-    ['lr','mt','bcab','sfin'].forEach(k=>{if(c[k]!==undefined){const el=document.getElementById(k);if(el)el.checked=!!c[k];}});
+    ['lr','mt','bcab','sfin','stlck'].forEach(k=>{if(c[k]!==undefined){const el=document.getElementById(k);if(el)el.checked=!!c[k];}});
+    if(c.stdef!==undefined) updateStageButtons(c.stdef);
     if(c.cw && c.cb){
       for(let i=0;i<3;i++){
         const el=document.getElementById('c'+i);
@@ -1240,6 +1294,16 @@ async function flushSettings(){
   await settingsRefreshRequest;
 }
 
+function updateStageButtons(stg){
+  [1,2,3].forEach(n=>{
+    const b=document.getElementById('stgB'+n);
+    if(b) b.classList.toggle('pri', n===Number(stg));
+  });
+}
+function setStageStart(stg){
+  updateStageButtons(stg);
+  sp('stdef', stg);
+}
 function toggleRun(){
   if(isRun || motionPending || activePad || manualWanted){
     stopManual();
@@ -1251,7 +1315,7 @@ function toggleRun(){
 async function cmd(c){
   if(busyReq || manualWanted==='stop') return;
   const version=++commandVersion;
-  motionPending=c.startsWith('uji_') || ['start','start_mission','teslurus','tes180','tes_av_l','tes_av_r','run_wall_l','run_wall_r','cal'].includes(c);
+  motionPending=c.startsWith('uji_') || ['start','start_mission','teslurus','tes180','tes_t1','tes_t2','tes_av_l','tes_av_r','run_wall_l','run_wall_r','cal'].includes(c);
   if(motionPending){
     document.getElementById('btnRun').textContent='STOP';
     schedulePoll(0);

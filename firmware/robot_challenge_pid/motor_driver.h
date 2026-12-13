@@ -5,6 +5,8 @@
 
 void initMotorDriver();
 void hitungTrim();
+void setDynamicLineTrim(float trim);
+void resetDynamicLineTrim();
 float minPwmKiri();
 float minPwmKanan();
 
@@ -18,6 +20,9 @@ void terapkan(float s);
 void jalanLurus();
 void putarTikung(int arah);
 void putarTempat(int arah);
+void putarSwingWall(int arah);
+void putarPivotWallPelan(int arah);
+int  kecepatanJalanWall();
 unsigned long msSudut(float derajat, int arah);
 
 void setMotorWallHalus(int targetKiri, int targetKanan, float maxStep = 14.0f);

@@ -31,7 +31,7 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
 
   jenisUji = uji;
   arahUji = arahKeluar;
-  pwmUji = wallSpeed;
+  pwmUji = kecepatanJalanWall();
   ambangJarak = batasDepanWall;
   durasiUji = 0;
   menungguHitam = ujiHitam;
@@ -52,7 +52,8 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
     case UjiTuning::TigaSensorMundur: durasiUji = mundurGanjilMs; break;
     case UjiTuning::TigaSensorPutar:  arahUji = ARAH_BALIK; durasiUji = msSudut(180.0f, arahUji); break;
     case UjiTuning::WallKecepatan:    durasiUji = 1000; break;
-    case UjiTuning::WallSudut:        durasiUji = (unsigned long)wallClearanceMs + REM_MANUVER_MS + max(220UL, msSudut(90.0f, arahUji)); break;
+    case UjiTuning::WallSudut:        durasiUji = (unsigned long)wallClearanceMs + REM_MANUVER_MS + WALL_PRE_SWING_STOP_MS + max(250UL, (unsigned long)durasiBelokWall); break;
+    case UjiTuning::WallSwing90:      durasiUji = max(250UL, (unsigned long)durasiBelokWall); break;
     case UjiTuning::WallJarak:        break;
     case UjiTuning::CariJalur:        durasiUji = 3000; break;
     case UjiTuning::SensorFinish:     durasiUji = SIAGA_MAKS_MS; break;
@@ -164,11 +165,12 @@ void jalankanUjiTuning(unsigned long now) {
   const bool cekJarak = jenisUji == UjiTuning::WallJarak;
   const bool maju = jenisUji == UjiTuning::WallKecepatan;
   const bool ujiSudut = jenisUji == UjiTuning::WallSudut;
+  const bool ujiSwing = jenisUji == UjiTuning::WallSwing90;
   const bool ujiPutar90 = jenisUji == UjiTuning::WallPutar90;
-  if ((cekJarak || maju || ujiSudut || ujiPutar90) && now - sensorWallTerakhir >= US_MS) {
+  if ((cekJarak || maju || ujiSudut || ujiSwing || ujiPutar90) && now - sensorWallTerakhir >= US_MS) {
     sensorWallTerakhir = now;
     updateSensorWall(0);
-    if (ujiSudut || ujiPutar90) {
+    if (ujiSudut || ujiSwing || ujiPutar90) {
       if (wallTerlaluDekat(sampelWall)) {
         hentikanRobot(now);
         setLastMsg("Wall terlalu dekat (%.1f cm). Uji dihentikan.", rawDistDepan);
@@ -210,16 +212,14 @@ void jalankanUjiTuning(unsigned long now) {
       setMotorWallHalus(pwmUji, pwmUji, 16.0f);
     } else if (elapsed < (unsigned long)wallClearanceMs + REM_MANUVER_MS) {
       remR();
+    } else if (elapsed < (unsigned long)wallClearanceMs + REM_MANUVER_MS + WALL_PRE_SWING_STOP_MS) {
+      stopR();
     } else {
-      // Putar di tempat 90° (Tank Pivot) sesuai FSM ST_UWALL_CORNER_WRAP
-      putarTempat(arahUji);
-#if 0 // [ARCHIVE ARC CORNER] Busur mobil lama
-      const int spdLuar  = min(195, pwmUji + 28);
-      const int spdDalam = max(PWM_MIN_GERAK, (int)(pwmUji * faktorDalamWall));
-      if (arahUji > 0) setMotorWallHalus(spdLuar, spdDalam, 22.0f);
-      else             setMotorWallHalus(spdDalam, spdLuar, 22.0f);
-#endif
+      // Front-Swing pelan 90° setelah berhenti penuh, persis FSM ST_UWALL_CORNER_WRAP
+      putarSwingWall(arahUji);
     }
+  } else if (ujiSwing) {
+    putarSwingWall(arahUji);
   } else if (jenisUji == UjiTuning::TigaSensorMundur) {
     const int base = tuning.tandaMundurPwm ? tuning.tandaMundurPwm :
                      max((int)PWM_MIN_GERAK + 14, (int)(SPEED_MAJU * POWER_MANUVER));

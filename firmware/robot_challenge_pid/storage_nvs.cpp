@@ -80,6 +80,7 @@ bool simpanSemuaKeFlash() {
   ok &= prefs.putFloat("mdl", MS_DER_KIRI) > 0;
 
   ok &= prefs.putInt("wspd", wallSpeed) > 0;
+  ok &= prefs.putInt("wswg", wallSwingSpeed) > 0;
   ok &= prefs.putFloat("kpw", KpWall) > 0;
   ok &= prefs.putFloat("kdw", KdWall) > 0;
   ok &= prefs.putFloat("spw", setpointWall) > 0;
@@ -95,13 +96,21 @@ bool simpanSemuaKeFlash() {
 
   ok &= prefs.putInt("tpush", pushKotakMs) > 0;
   ok &= prefs.putInt("tmund", mundurGanjilMs) > 0;
+  ok &= prefs.putInt("taman", mundurAmanMs) > 0;
+  ok &= prefs.putInt("pdir", ARAH_BALIK) > 0;
   ok &= prefs.putBool("bcab", belokCabangGanjil) > 0;
   ok &= prefs.putBool("sfin", stopDiFinish) > 0;
+  ok &= prefs.putUChar("stdef", tahapMulaiDefault) > 0;
+  ok &= prefs.putBool("stlck", kunciTahapUji) > 0;
+  ok &= prefs.putUChar("mfin", modeFinish) > 0;
 
 
   ok &= prefs.putString("ssid", wifiSsid) > 0 || (wifiSsid[0] == '\0' && prefs.getString("ssid", "?").length() == 0);
   ok &= prefs.putString("pass", wifiPass) > 0 || (wifiPass[0] == '\0' && prefs.getString("pass", "?").length() == 0);
   ok &= tuningValid(tuning) && prefs.putBytes("tuning_v1", &tuning, sizeof(tuning)) == sizeof(tuning);
+  prefs.putBool("wswg_v2", true);
+  prefs.putBool("xbar_v3", true);
+  prefs.putBool("wpid_v4", true);
   if (ok) ok = prefs.putBool("init", true) > 0;
   setLastMsg(ok ? "Setelan & kalibrasi tersimpan permanen ke Flash!" : "Gagal menyimpan setelan ke Flash.");
   return ok;
@@ -176,14 +185,46 @@ void muatSemuaDariFlash() {
   MS_DER_KANAN      = prefs.getFloat("mdk", MS_DER_DEFAULT);
   MS_DER_KIRI       = prefs.getFloat("mdl", MS_DER_KANAN);
 
-  wallSpeed         = constrain(prefs.getInt("wspd", WALL_SPEED_DEF), PWM_MIN_GERAK + 4, 160);
+  wallSpeed         = constrain(prefs.getInt("wspd", WALL_SPEED_DEF), PWM_MIN_GERAK + 4, 175);
+  wallSwingSpeed    = constrain(prefs.getInt("wswg", WALL_SWING_SPEED_DEF), 52, 150);
   KpWall            = prefs.getFloat("kpw", KP_WALL_DEF);
   KdWall            = prefs.getFloat("kdw", KD_WALL_DEF);
   setpointWall      = constrain(prefs.getFloat("spw", SETPOINT_WALL_DEF), 7.0f, 22.0f);
+  setpointWallAktif = setpointWall;
   batasDepanWall    = constrain(prefs.getFloat("bdp", BATAS_DEPAN_WALL_DEF), 10.0f, 35.0f);
   faktorDalamWall   = constrain(prefs.getFloat("wfd", FAKTOR_DALAM_WALL_DEF), 0.45f, 0.85f);
-  wallClearanceMs   = constrain(prefs.getInt("wclr", WALL_CLEARANCE_MS_DEF), 40, 350);
-  durasiBelokWall   = constrain(prefs.getInt("tbw", DURASI_BELOK_WALL_DEF), 300, 1200);
+  wallClearanceMs   = constrain(prefs.getInt("wclr", WALL_CLEARANCE_MS_DEF), 40, 900);
+  durasiBelokWall   = constrain(prefs.getInt("tbw", DURASI_BELOK_WALL_DEF), 250, 1800);
+
+  // Migrasi satu kali ke default Front-Swing pelan (68 PWM / 820 ms) & konfirmasi 3-sensor 7-Zona (30 ms)
+  if (!prefs.getBool("wswg_v2", false)) {
+    wallSwingSpeed = WALL_SWING_SPEED_DEF;
+    durasiBelokWall = DURASI_BELOK_WALL_DEF;
+    wallSpeed = WALL_SPEED_DEF;
+    if (tuning.tandaKonfirmasi < SEMUA_HITAM_MS) tuning.tandaKonfirmasi = SEMUA_HITAM_MS;
+    prefs.putInt("wswg", wallSwingSpeed);
+    prefs.putInt("tbw", durasiBelokWall);
+    prefs.putInt("wspd", wallSpeed);
+    if (tuningValid(tuning)) prefs.putBytes("tuning_v1", &tuning, sizeof(tuning));
+    prefs.putBool("wswg_v2", true);
+  }
+  // Migrasi satu kali konfirmasi minimal 3-sensor crossbar (xbar_v3)
+  if (!prefs.getBool("xbar_v3", false)) {
+    if (tuning.tandaKonfirmasi < SEMUA_HITAM_MS) tuning.tandaKonfirmasi = SEMUA_HITAM_MS;
+    if (tuningValid(tuning)) prefs.putBytes("tuning_v1", &tuning, sizeof(tuning));
+    prefs.putBool("xbar_v3", true);
+  }
+  // Migrasi satu kali koridor stabil 10-14 cm + Heading-Rate Straightener (wpid_v4)
+  if (!prefs.getBool("wpid_v4", false)) {
+    KpWall            = KP_WALL_DEF;
+    KdWall            = KD_WALL_DEF;
+    setpointWall      = SETPOINT_WALL_DEF;
+    setpointWallAktif = SETPOINT_WALL_DEF;
+    prefs.putFloat("kpw", KpWall);
+    prefs.putFloat("kdw", KdWall);
+    prefs.putFloat("spw", setpointWall);
+    prefs.putBool("wpid_v4", true);
+  }
   avoidOutMs        = prefs.getInt("tout", AVOID_OUT_MS_DEF);
   avoidPassMs       = prefs.getInt("tpas", AVOID_PASS_MS_DEF);
   const float sudut1 = bacaSudutWall(prefs, "ws1", "angout", WALL_SUDUT1_DEF);
@@ -195,8 +236,14 @@ void muatSemuaDariFlash() {
 
   pushKotakMs       = prefs.getInt("tpush", PUSH_KOTAK_MS_DEF);
   mundurGanjilMs    = prefs.getInt("tmund", MUNDUR_GANJIL_MS_DEF);
+  mundurAmanMs      = constrain(prefs.getInt("taman", MUNDUR_AMAN_180_MS), 0, 600);
+  ARAH_BALIK        = (prefs.getInt("pdir", 1) < 0) ? -1 : 1;
   belokCabangGanjil = prefs.getBool("bcab", true);
   stopDiFinish      = prefs.getBool("sfin", true);
+  tahapMulaiDefault = constrain(prefs.getUChar("stdef", 1), (uint8_t)1, (uint8_t)3);
+  kunciTahapUji     = prefs.getBool("stlck", false);
+  modeFinish        = constrain(prefs.getUChar("mfin", 1), (uint8_t)0, (uint8_t)2);
+  tahapMisi         = tahapMulaiDefault;
 
   String sS = prefs.getString("ssid", WIFI_SSID_DEF);
   String sP = prefs.getString("pass", WIFI_PASS_DEF);
@@ -223,9 +270,11 @@ bool resetKeDefaultV41() {
   MS_DER_KIRI       = MS_DER_DEFAULT;
 
   wallSpeed         = WALL_SPEED_DEF;
+  wallSwingSpeed    = WALL_SWING_SPEED_DEF;
   KpWall            = KP_WALL_DEF;
   KdWall            = KD_WALL_DEF;
   setpointWall      = SETPOINT_WALL_DEF;
+  setpointWallAktif = SETPOINT_WALL_DEF;
   batasDepanWall    = BATAS_DEPAN_WALL_DEF;
   faktorDalamWall   = FAKTOR_DALAM_WALL_DEF;
   wallClearanceMs   = WALL_CLEARANCE_MS_DEF;
@@ -238,8 +287,13 @@ bool resetKeDefaultV41() {
 
   pushKotakMs       = PUSH_KOTAK_MS_DEF;
   mundurGanjilMs    = MUNDUR_GANJIL_MS_DEF;
+  mundurAmanMs      = MUNDUR_AMAN_180_MS;
+  ARAH_BALIK        = 1;
   belokCabangGanjil = true;
   stopDiFinish      = true;
+  tahapMulaiDefault = 1;
+  kunciTahapUji     = false;
+  modeFinish        = 1;
 
   hitungTrim();
   const bool tersimpan = simpanSemuaKeFlash();
@@ -414,8 +468,8 @@ StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfi
       if (tuningProfil) *tuningProfil = versi.dasar.profil.lanjutan;
       skalaKiri = versi.dasar.skalaKiri;
       if (faktorDalamProfil) *faktorDalamProfil = constrain(versi.faktorDalam, 0.45f, 0.85f);
-      if (clearanceProfil)   *clearanceProfil   = constrain((int)versi.wallClearance, 40, 350);
-      if (durasiBelokProfil) *durasiBelokProfil = constrain((int)versi.durasiBelok, 300, 1200);
+      if (clearanceProfil)   *clearanceProfil   = constrain((int)versi.wallClearance, 40, 900);
+      if (durasiBelokProfil) *durasiBelokProfil = constrain((int)versi.durasiBelok, 250, 1800);
       status = StatusProfil::Tersimpan;
     } else {
       status = StatusProfil::Rusak;
@@ -543,12 +597,13 @@ bool muatProfil(char slot) {
   for (size_t i = 0; i < jumlah(pecahan); ++i) pecahan[i].nilai = data.pecahan[i];
   MS_DER_KIRI = constrain(skalaKiri, 2.0f, 10.0f);
   faktorDalamWall = constrain(faktorDalam, 0.45f, 0.85f);
-  wallClearanceMs = constrain(clearanceProfil, 40, 350);
-  durasiBelokWall = constrain(durasiBelokProfil, 300, 1200);
+  wallClearanceMs = constrain(clearanceProfil, 40, 900);
+  durasiBelokWall = constrain(durasiBelokProfil, 250, 1800);
   for (size_t i = 0; i < jumlah(bulat); ++i) bulat[i].nilai = data.bulat[i];
   for (size_t i = 0; i < jumlah(sudut); ++i) sudut[i].nilai = constrain(data.sudut[i], 30.0f, 135.0f);
   for (size_t i = 0; i < jumlah(pilihan); ++i) pilihan[i].nilai = (data.pilihan & (1U << i)) != 0;
-  wallSpeed = constrain(wallSpeed, PWM_MIN_GERAK + 4, 160);
+  wallSpeed = constrain(wallSpeed, PWM_MIN_GERAK + 4, 175);
+  setpointWallAktif = constrain(setpointWall, WALL_AUTO_SP_MIN_CM, WALL_AUTO_SP_MAX_CM);
   tuning = tuningValid(tuningProfil) ? tuningProfil : TuningLanjutan{};
   hitungTrim();
   bumpConfigRev();

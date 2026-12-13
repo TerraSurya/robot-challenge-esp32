@@ -10,8 +10,11 @@
 enum StateMisi {
   ST_IKUTI_GARIS        = 0,  // Observer 7-Zona + Counter-Steer PD + Early Brake
   ST_CARI_GARIS         = 1,  // Pemulihan garis hilang darurat + rem aktif
-  ST_PUSH_KOTAK         = 2,  // Tanda Khusus (3 sensor hitam): Maju x waktu
-  ST_TANDA_MUNDUR       = 3,  // Tanda Khusus: Mundur lurus y waktu lalu cari pelan
+  ST_PUSH_KOTAK         = 2,  // Tanda Horizontal (#1/#2): Dorong kotak x waktu + Rem aktif
+  ST_TANDA_MUNDUR       = 3,  // Tahap #1: Mundur lurus cari cabang kiri
+  ST_GANJIL_CABANG_KIRI = 4,  // Tahap #1: Pivot kiri masuk cabang berbasis sensor
+  ST_GENAP_MUNDUR_AMAN  = 5,  // Tahap #2: Mundur aman singkat sebelum putar balik 180°
+  ST_GENAP_PUTAR_180    = 6,  // Tahap #2: Putar balik 180° dua-fase berbasis sensor
   ST_AVOID_TURN_OUT      = 7,  // [ARCHIVE STATIC] Obstacle 30cm: Belok keluar arena
   ST_AVOID_OUT_STRAIGHT  = 8,  // [ARCHIVE STATIC] Obstacle 30cm: Maju keluar menjauhi kotak
   ST_AVOID_TURN_PARALLEL = 9,  // [ARCHIVE STATIC] Obstacle 30cm: Belok sejajar sisi kotak 30cm
@@ -26,8 +29,9 @@ enum StateMisi {
   ST_UWALL_ACQUIRE       = 18, // Ultrasonik 3-Sensor: Maju & lengkung menangkap dinding samping
   ST_UWALL_FOLLOW_PID    = 19, // Ultrasonik 3-Sensor: Susur dinding PID (Kiri/Kanan) + Guard
   ST_UWALL_CORNER_CLEAR  = 20, // Ultrasonik 3-Sensor: Maju clearance lewati bibir sudut kotak
-  ST_UWALL_CORNER_WRAP   = 21, // Ultrasonik 3-Sensor: Belok busur mengitari sudut kotak
-  ST_UWALL_REJOIN_LINE   = 22  // Ultrasonik 3-Sensor: Luruskan bodi kembali ke garis hitam
+  ST_UWALL_CORNER_WRAP   = 21, // Ultrasonik 3-Sensor: Swing mengitari sudut sampai US samping detect
+  ST_UWALL_REJOIN_LINE   = 22, // Ultrasonik 3-Sensor: Pastikan belok Kiri/Kanan sejajar ke garis hitam
+  ST_UWALL_FRONT_BACKOFF = 23  // Ultrasonik 3-Sensor: Auto Back-Off mundur pelan bila depan tetap terhalang
 };
 
 enum ZonaGaris : int8_t {
@@ -73,10 +77,12 @@ extern float MS_DER_KIRI;
 extern int   ARAH_BALIK;
 
 extern int   wallSpeed;
+extern int   wallSwingSpeed;
 extern float KpWall;
 extern float KiWall;
 extern float KdWall;
 extern float setpointWall;
+extern float setpointWallAktif;
 extern float batasDepanWall;
 extern float faktorDalamWall;
 extern int   wallClearanceMs;
@@ -91,10 +97,15 @@ extern float wallSudut1;
 extern float wallSudut2;
 extern float wallSudut3;
 
-extern int   pushKotakMs;
-extern int   mundurGanjilMs;
-extern bool  belokCabangGanjil;
-extern bool  stopDiFinish;
+extern int     pushKotakMs;
+extern int     mundurGanjilMs;
+extern int     mundurAmanMs;
+extern bool    belokCabangGanjil;
+extern bool    stopDiFinish;
+extern uint8_t tahapMisi;
+extern uint8_t tahapMulaiDefault;
+extern bool    kunciTahapUji;
+extern uint8_t modeFinish;
 
 // ---------- State Runtime & Telemetri ----------
 extern StateMisi     stateMisi;

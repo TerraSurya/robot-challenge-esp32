@@ -5,7 +5,16 @@
 #include "config.h"
 
 inline bool semuaSensorHitam(const float g[3]) {
-  return g[0] > GELAP_PENUH && g[1] > GELAP_PENUH && g[2] > GELAP_PENUH;
+  const bool penuhSerentak =
+      (g[0] >= CROSSBAR_SIDE_MIN) &&
+      (g[1] >= CROSSBAR_MID_MIN) &&
+      (g[2] >= CROSSBAR_SIDE_MIN);
+  const bool miringSerentak =
+      (g[0] >= CROSSBAR_TILT_SIDE_MIN) &&
+      (g[1] >= CROSSBAR_TILT_MID_MIN) &&
+      (g[2] >= CROSSBAR_TILT_SIDE_MIN) &&
+      ((g[0] + g[1] + g[2]) >= CROSSBAR_SUM_MIN);
+  return penuhSerentak || miringSerentak;
 }
 
 void initSensors();

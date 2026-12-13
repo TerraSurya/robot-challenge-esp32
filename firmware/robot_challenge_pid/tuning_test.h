@@ -5,7 +5,7 @@
 
 enum class UjiTuning {
   TigaSensorMundur, TigaSensorPutar, CariJalur, SensorFinish,
-  WallJarak, WallKecepatan, WallSudut, WallPutar90,
+  WallJarak, WallKecepatan, WallSudut, WallSwing90, WallPutar90,
   // [ARCHIVE STATIC WALL] Enum uji gerak statis lama
   WallBuka, WallLewat, WallKeluar, WallSejajar, WallKembali
 };

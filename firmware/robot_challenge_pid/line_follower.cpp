@@ -15,6 +15,10 @@
 static unsigned long tZonaMulai         = 0;
 static unsigned long tMasukB            = 0;
 static unsigned long tTahanPalang       = 0;
+#if 0 // [ARCHIVE CROSSBAR WINDOW]
+static unsigned long tCrossHit[3]       = {0, 0, 0};
+static unsigned long tCrossPreBrake     = 0;
+#endif
 static int8_t        sisiMasukB         = 0;     // -1 masuk B dari kiri, +1 dari kanan
 static int8_t        arahDriftTerakhir  = +1;    // Memori arah geser halus terakhir (-1 / +1)
 static float         peakGelapSisi      = 0.0f;
@@ -23,6 +27,9 @@ static bool          dariZonaLuar       = false; // Apakah sebelumnya sempat men
 static bool          sudahTengahPenuh   = false; // Apakah sudah mencapai puncak tengah B (>=55%)?
 static bool          dariSisiKeCelah    = false;
 static bool          probeCelahDibalik  = false;
+static float         autoTrimLine       = 0.0f;  // Adaptive slow auto-trim untuk kompensasi drift baterai/caster
+static bool          crossbarArmed      = false; // Hanya aktif setelah melaju lurus stabil >= CROSSBAR_ARM_MS
+static unsigned long tLurusValidMulai   = 0;
 
 static float bentukError(float e) {
   return e * (BENTUK + (1.0f - BENTUK) * fabs(e));
@@ -62,12 +69,23 @@ void resetPD() {
   tZonaMulai         = millis();
   tMasukB            = tZonaMulai;
   tTahanPalang       = 0;
+#if 0 // [ARCHIVE CROSSBAR WINDOW]
+  tCrossHit[0]       = 0;
+  tCrossHit[1]       = 0;
+  tCrossHit[2]       = 0;
+  tCrossPreBrake     = 0;
+#endif
   sisiMasukB         = 0;
   counterSteerBias   = 0.0f;
   dariZonaLuar       = false;
   sudahTengahPenuh   = true;
   dariSisiKeCelah    = false;
   probeCelahDibalik  = false;
+  autoTrimLine       = 0.0f;
+  crossbarArmed      = false;
+  tLurusValidMulai   = 0;
+  tengahMaks         = TMAKS_AWAL;
+  resetDynamicLineTrim();
 }
 
 // Mengestimasi posisi kontinu garis (cm) lintas 7 zona & mengembalikan true bila
@@ -86,21 +104,7 @@ static bool hitungObserver7Zona(const float g[3], unsigned long now) {
       triggerEarlyBrake = true;
     }
 
-    // Jika 2 sensor bersebelahan hitam pekat (mendekati palang kotak >7cm sedikit miring),
-    // tahan kemudi 0.0 sejenak agar sensor ke-3 naik rata ke atas palang hitam!
-    if (g[1] > 0.52f && (g[0] > 0.50f || g[2] > 0.50f)) {
-      if (tTahanPalang == 0) tTahanPalang = now;
-      if (now - tTahanPalang <= 75) {
-        zonaGaris  = ZONA_TENGAH_B;
-        posGarisCm = 0.0f;
-        perbaruiLabelZona();
-        return triggerEarlyBrake;
-      }
-    } else {
-      tTahanPalang = 0;
-    }
-
-    // Bila dua sensor aktif tipis secara bersamaan (misal percabangan halus)
+    // Bila dua sensor aktif secara bersamaan (tepi palang atau percabangan halus)
     if (onA || onC) {
       float sumG = g[0] + g[1] + g[2];
       posGarisCm = (POS_SENS_A_CM * g[0] + POS_SENS_C_CM * g[2]) / sumG;
@@ -318,7 +322,7 @@ void prosesIkutiGaris(unsigned long now) {
   bool sedangTikungTajam = (zonaGaris == ZONA_LEPAS_KIRI || zonaGaris == ZONA_LEPAS_KANAN);
   if (!sedangTikungTajam && cekObstacleDepan(now)) {
     const float dAwal = distDepan;
-    const int8_t arahDefault = (hitCount >= 2 || obstaclePassCount >= 1) ? +1 : -1;
+    const int8_t arahDefault = (tahapMisi >= 3 || (!kunciTahapUji && hitCount >= 2)) ? +1 : -1;
     mulaiHindarWallUltrasonik(arahDefault, false, now);
     if (arahHindar == arahDefault) {
       setLastMsg("Obstacle %.1fcm! Hindar %s (Susur US %s).",
@@ -333,37 +337,90 @@ void prosesIkutiGaris(unsigned long now) {
   bacaGelap(g);
 
   bool semuaPutih = (g[0] < SISI_ON && g[1] < TENGAH_ADA && g[2] < SISI_ON);
-  bool semuaHitam = semuaSensorHitam(gelapVal);
 
   updateSisi(g);
 
-  // 4. Deteksi Ketiga Line Sensor Hitam (Tanda Khusus / Garis Hitam Tidur)
-  //    Algo Ganjil/Genap ditiadakan: Maju x ms -> Mundur y ms -> Mode Pelan Cari Jalur
-  if (semuaHitam && now >= tKebalCrossbar) {
-    if (hitamPenuhSejak == 0) hitamPenuhSejak = now;
-    if (now - hitamPenuhSejak >= tuning.tandaKonfirmasi) {
-      hitamPenuhSejak = 0;
-      hitCount++;
-      setLastMsg("Tanda Khusus (#%d): Maju %dms -> Mundur %dms -> Cari Pelan",
-                 hitCount, pushKotakMs, mundurGanjilMs);
-      pindahState(ST_PUSH_KOTAK, now);
+  // 4. Deteksi Garis Hitam Horizontal Patuh Geometri 7-Zona:
+  //    Rentang A(-2.9cm)..C(+2.8cm) = 5.7cm >> lebar garis 2.0cm, sehingga hanya sah
+  //    apabila KETIGA sensor (A, B, DAN C) gelap SERENTAK pada pembacaan saat ini.
+  //    Jika hanya 1 atau 2 sensor yang gelap ([A,B] atau [B,C]), TIDAK BOLEH memotong
+  //    Observer 7-Zona agar pelacakan garis lurus & tikungan bekerja murni 100%.
+  const bool sensorTerangkat = calOK &&
+                               (rawADC[0] > calB[0] + 380) &&
+                               (rawADC[1] > calB[1] + 380) &&
+                               (rawADC[2] > calB[2] + 380);
+  if (sedangTikungTajam || now < tKebalCrossbar || sensorTerangkat) {
+    crossbarArmed    = false;
+    tLurusValidMulai = 0;
+    hitamPenuhSejak  = 0;
+  } else {
+    const bool garisLurusValid = (g[1] >= 0.30f && g[0] < 0.20f && g[2] < 0.20f);
+    if (!crossbarArmed) {
+      if (garisLurusValid) {
+        if (tLurusValidMulai == 0) tLurusValidMulai = now;
+        if (now - tLurusValidMulai >= CROSSBAR_ARM_MS) {
+          crossbarArmed = true;
+        }
+      } else {
+        tLurusValidMulai = 0;
+      }
+    }
+
+    if (crossbarArmed && semuaSensorHitam(g)) {
+      if (hitamPenuhSejak == 0) hitamPenuhSejak = now;
+      if (now - hitamPenuhSejak >= tuning.tandaKonfirmasi) {
+        hitamPenuhSejak  = 0;
+        crossbarArmed    = false;
+        tLurusValidMulai = 0;
+        hitCount++;
+
+        if (tahapMisi >= 3 && stopDiFinish && modeFinish != 2) {
+          remR();
+          setLastMsg("FINISH (#3)! Garis hitam horizontal terdeteksi (%s).",
+                     kunciTahapUji ? "Kunci Uji" : "Tuntas");
+          pindahState(ST_FINISH_STOP, now);
+          return;
+        }
+        if (tahapMisi == 1) {
+          setLastMsg("Garis #1! Dorong (%dms) -> Mundur -> Belok Kiri.", pushKotakMs);
+        } else {
+          setLastMsg("Garis #%u! Dorong (%dms) -> Mundur Aman -> Putar 180°.",
+                     (unsigned)tahapMisi, pushKotakMs);
+        }
+        pindahState(ST_PUSH_KOTAK, now);
+        return;
+      }
+      subStatusGaris = "PRE-H";
+      statusLabelUI  = "KONFIRMASI GARIS HORIZONTAL";
+      terapkan(0.0f, min(POWER_GARIS, POWER_PELAN_DEF));
       return;
     }
-    jalanLurus();
-    return;
+    hitamPenuhSejak = 0;
+#if 0 // [ARCHIVE CROSSBAR WINDOW] Dinonaktifkan karena mengunci setir 85ms saat 2 sensor kena garis lurus
+    const bool k0 = (g[0] >= CROSSBAR_SIDE_MIN);
+    const bool k1 = (g[1] >= CROSSBAR_MID_MIN);
+    const bool k2 = (g[2] >= CROSSBAR_SIDE_MIN);
+    if (k0) tCrossHit[0] = now;
+    if (k1) tCrossHit[1] = now;
+    if (k2) tCrossHit[2] = now;
+    const bool duaSebelah = (k1 && (k0 || k2));
+    if (duaSebelah) {
+      if (tCrossPreBrake == 0) tCrossPreBrake = now;
+      if (now - tCrossPreBrake <= CROSSBAR_PREBRAKE_MS) {
+        terapkan(0.0f, min(POWER_GARIS, POWER_PELAN_DEF));
+        return;
+      }
+    }
+#endif
   }
-  hitamPenuhSejak = 0;
 
-  // 5. Cek Titik FINISH (HANYA setelah 2 kotak & 2x obstacle selesai, dari posisi lurus/tengah)
+  // 5. Cek Titik FINISH Putih (hanya bila modeFinish == 0 [keduanya] atau == 2 [putih saja])
   bool dariLurusTengah = (zonaGaris == ZONA_TENGAH_B || zonaGaris == ZONA_CELAH_AB || zonaGaris == ZONA_CELAH_BC);
-  if (semuaPutih && stopDiFinish && hitCount >= 2 && obstaclePassCount >= 2 &&
+  if (semuaPutih && stopDiFinish && modeFinish != 1 && tahapMisi >= 3 &&
       (now - tSelesaiAvoid > 250) && !sedangTikungTajam && dariLurusTengah) {
     if (finishPutihSejak == 0) finishPutihSejak = now;
     if (now - finishPutihSejak >= tuning.finishKonfirmasi) {
       remR();
-      delay(80);
-      stopR();
-      robotAktif = false;
       setLastMsg("FINISH! Robot berhenti tepat di garis Finish.");
       pindahState(ST_FINISH_STOP, now);
       return;
@@ -428,6 +485,13 @@ void prosesIkutiGaris(unsigned long now) {
     // Peluruhan eksponensial pulsa Counter-Steer pelurus sudut bodi (~140 ms)
     counterSteerBias *= 0.88f;
     if (fabs(counterSteerBias) < 0.015f) counterSteerBias = 0.0f;
+
+    // Adaptive slow auto-trim hanya saat pelacakan lurus/landai (Zona -1..+1), beku saat tikungan
+    if (abs((int)zonaGaris) <= 1 && counterSteerBias == 0.0f && tTahanPalang == 0) {
+      autoTrimLine = constrain(autoTrimLine + AUTO_TRIM_KI * errF * (PD_MS / 1000.0f),
+                               -AUTO_TRIM_MAKS, AUTO_TRIM_MAKS);
+      setDynamicLineTrim(autoTrimLine);
+    }
 
     float target = constrain(Kp * bentukError(errF) + Kd * dFilt + counterSteerBias, -0.88f, 0.88f);
 

@@ -18,7 +18,7 @@ const Kolom kolom[] = {
   {"wcl",&tuning.wallKiri,100,800},{"wcr",&tuning.wallKanan,100,800},
   {"cp",&tuning.cariPwm,62,145},{"con",&tuning.cariOn,30,500},
   {"coff",&tuning.cariOff,30,800},{"ceco",&tuning.cariHemat,30,1000},
-  {"slow",&tuning.tikungLambat,0,45},{"blackms",&tuning.tandaKonfirmasi,30,1000},
+  {"slow",&tuning.tikungLambat,0,45},{"blackms",&tuning.tandaKonfirmasi,15,1000},
   {"revpwm",&tuning.tandaMundurPwm,0,150},{"finms",&tuning.finishKonfirmasi,80,1800},
   {"mf",&tuning.manualMaju,0,160},{"mr",&tuning.manualMundur,0,160},{"mtu",&tuning.manualPutar,0,160},
   {"mramp",&tuning.manualRamp,0,800},{"mtime",&tuning.manualTimeout,500,1200}

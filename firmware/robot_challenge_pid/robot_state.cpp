@@ -35,11 +35,13 @@ float MS_DER_KIRI      = MS_DER_DEFAULT;
 int   ARAH_BALIK       = 1;
 
 // ---------- Variabel Wall Follower PID ----------
-int   wallSpeed        = WALL_SPEED_DEF;
-float KpWall           = KP_WALL_DEF;
-float KiWall           = KI_WALL_DEF;
-float KdWall           = KD_WALL_DEF;
-float setpointWall     = SETPOINT_WALL_DEF;
+int   wallSpeed         = WALL_SPEED_DEF;
+int   wallSwingSpeed    = WALL_SWING_SPEED_DEF;
+float KpWall            = KP_WALL_DEF;
+float KiWall            = KI_WALL_DEF;
+float KdWall            = KD_WALL_DEF;
+float setpointWall      = SETPOINT_WALL_DEF;
+float setpointWallAktif = SETPOINT_WALL_DEF;
 float batasDepanWall   = BATAS_DEPAN_WALL_DEF;
 float faktorDalamWall  = FAKTOR_DALAM_WALL_DEF;
 int   wallClearanceMs  = WALL_CLEARANCE_MS_DEF;
@@ -54,11 +56,16 @@ float wallSudut1       = WALL_SUDUT1_DEF;
 float wallSudut2       = WALL_SUDUT2_DEF;
 float wallSudut3       = WALL_SUDUT3_DEF;
 
-// ---------- Variabel Misi Challenge ----------
-int   pushKotakMs       = PUSH_KOTAK_MS_DEF;
-int   mundurGanjilMs    = MUNDUR_GANJIL_MS_DEF;
-bool  belokCabangGanjil = true;
-bool  stopDiFinish      = true;
+// ---------- Variabel Misi Challenge 3-Tahap (#1 -> #2 -> #3) ----------
+int     pushKotakMs       = PUSH_KOTAK_MS_DEF;
+int     mundurGanjilMs    = MUNDUR_GANJIL_MS_DEF;
+int     mundurAmanMs      = MUNDUR_AMAN_180_MS;
+bool    belokCabangGanjil = true;
+bool    stopDiFinish      = true;
+uint8_t tahapMisi         = 1;     // Tahap berjalan saat ini (1=Mundur+Kiri, 2=Putar 180, 3=Finish)
+uint8_t tahapMulaiDefault = 1;     // Tahap awal saat menekan START
+bool    kunciTahapUji     = false; // true = tetap di tahap terpilih saat testing
+uint8_t modeFinish        = 1;     // 1=Garis Hitam #3 (default), 0=Hitam #3 atau Putih, 2=Putih saja
 
 // ---------- State Runtime ----------
 StateMisi     stateMisi      = ST_IKUTI_GARIS;

@@ -23,7 +23,7 @@ bool valid(const Langkah& l) {
       l.batas < 250 || l.batas > 30000) return false;
   if (l.aksi == Ikuti) {
     if (l.syarat == Jarak) return l.nilai >= 14 && l.nilai <= 75;
-    if (l.syarat == Hitam || l.syarat == Putih) return l.nilai >= 30 && l.nilai < l.batas;
+    if (l.syarat == Hitam || l.syarat == Putih) return l.nilai >= 15 && l.nilai < l.batas;
     return l.syarat == Durasi && l.nilai >= 100 && l.nilai < l.batas;
   }
   if (l.syarat != AksiSelesai) return false;

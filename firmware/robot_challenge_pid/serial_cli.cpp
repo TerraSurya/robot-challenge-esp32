@@ -20,8 +20,9 @@ void mulaiKalibrasi6Detik(unsigned long now) {
 
 void tampilSetelan() {
   Serial.println(F("\n================ SETELAN ROBOT CHALLENGE v45 (US 3-SENSOR) ================"));
-  Serial.printf("Status       : %s | Mode: %s | Hit:#%d | Wall:#%d\n",
-                robotAktif ? "RUN" : "STOP", statusLabelUI, hitCount, obstaclePassCount);
+  Serial.printf("Status       : %s | Mode: %s | Tahap:#%u%s | Hit:#%d | Wall:#%d\n",
+                robotAktif ? "RUN" : "STOP", statusLabelUI, (unsigned)tahapMisi,
+                kunciTahapUji ? " (LOCK)" : "", hitCount, obstaclePassCount);
   Serial.printf("Kalibrasi AO : Putih=[%d, %d, %d] | Hitam=[%d, %d, %d]\n",
                 calW[0], calW[1], calW[2], calB[0], calB[1], calB[2]);
   Serial.printf("Motor & Bal  : POWER=%.2f | BALANS=%+.2f (Trim L=%.2f R=%.2f) | MinR=%.2f\n",
@@ -30,13 +31,14 @@ void tampilSetelan() {
                 Kp, Kd, KT, MODE_TENGAH ? "ON" : "OFF", LURUS_RATA ? "ON" : "OFF");
   Serial.printf("Tikung & Rem : Luar=%.2f | Dalam=%.2f | Rem=%d ms\n",
                 LUAR_TIKUN, DALAM_TIKUN, REM_MS);
-  Serial.printf("Wall US 3x   : BatasDepan=%.1fcm | Setpoint=%.1fcm | Speed=%d | KpW=%.2f KdW=%.2f\n",
-                batasDepanWall, setpointWall, wallSpeed, KpWall, KdWall);
-  Serial.printf("Sudut Wall   : Clearance=%dms | FaktorDalam=%.2f | MaxBelok=%dms | FailSafe<%.0fcm\n",
-                wallClearanceMs, faktorDalamWall, durasiBelokWall, WALL_FAILSAFE_BLOCK_CM);
+  Serial.printf("Wall US 3x   : BatasDepan=%.1fcm | TargetAUTO=%.1fcm | Jalan(Tab1)=%d | SwingPelan=%d | KpW=%.2f KdW=%.2f\n",
+                batasDepanWall, setpointWallAktif, kecepatanJalanWall(), wallSwingSpeed, KpWall, KdWall);
+  Serial.printf("Sudut Wall   : Clearance=%dms | Swing90=%dms | FailSafe<%.0fcm\n",
+                wallClearanceMs, durasiBelokWall, WALL_FAILSAFE_BLOCK_CM);
   Serial.printf("Skala Putar  : Kiri=%.2f | Kanan=%.2f ms/°\n", MS_DER_KIRI, MS_DER_KANAN);
-  Serial.printf("Misi Tanda   : Maju(x)=%dms | Mundur(y)=%dms | ModePelan=%.2f (%dms)\n",
-                pushKotakMs, mundurGanjilMs, POWER_PELAN_DEF, CARI_PELAN_MS_DEF);
+  Serial.printf("Misi 3-Tahap : Start=#%u (%s) | Dorong=%dms | Mundur#1=%dms | Aman#2=%dms | P180=%s\n",
+                (unsigned)tahapMulaiDefault, kunciTahapUji ? "KUNCI" : "AUTO",
+                pushKotakMs, mundurGanjilMs, mundurAmanMs, (ARAH_BALIK > 0) ? "KANAN" : "KIRI");
   Serial.println(F("Shortcut v41 : [Spasi]=Run/Stop | n=Kalib 6d | p=Cek Garis | s=Cek US | f=Cek Profil"));
   Serial.println(F("               t=Tes Lurus 2d | q/e=Balans | z/x=Power | 1/2=Kp | 7/8=Kd"));
   Serial.println(F("               a/d=LuarTikun | j/l=DalamTikun | c/v=Rem | u=TesTanda | w=Debug"));
@@ -50,10 +52,9 @@ void cekSerial() {
 
     unsigned long now = millis();
     if (c == ' ') {
-      if (!robotAktif && stateMisi == ST_FINISH_STOP) resetMisiPenuh();
       if (robotAktif || modeManual) hentikanRobot(now);
-      else { robotAktif = true; resetPD(); }
-      setLastMsg("Robot: %s", robotAktif ? "RUN" : "STOP");
+      else { siapkanStartMisi(now); }
+      setLastMsg("Robot: %s (Tahap #%u)", robotAktif ? "RUN" : "STOP", (unsigned)tahapMisi);
     } else if (c == 'n' || c == 'N') {
       mulaiKalibrasi6Detik(now);
     } else if (c == 'p' || c == 'P') {
