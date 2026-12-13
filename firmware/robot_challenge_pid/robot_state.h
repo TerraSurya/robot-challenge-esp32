@@ -12,16 +12,22 @@ enum StateMisi {
   ST_CARI_GARIS         = 1,  // Pemulihan garis hilang darurat + rem aktif
   ST_PUSH_KOTAK         = 2,  // Tanda Khusus (3 sensor hitam): Maju x waktu
   ST_TANDA_MUNDUR       = 3,  // Tanda Khusus: Mundur lurus y waktu lalu cari pelan
-  ST_AVOID_TURN_OUT      = 7,  // Obstacle 30cm: Belok keluar arena (Kiri/Kanan)
-  ST_AVOID_OUT_STRAIGHT  = 8,  // Obstacle 30cm: Maju keluar menjauhi kotak
-  ST_AVOID_TURN_PARALLEL = 9,  // Obstacle 30cm: Belok sejajar sisi kotak 30cm
-  ST_AVOID_PASS_PARALLEL = 10, // Obstacle 30cm: Maju sejajar lewati kotak 30cm
-  ST_AVOID_RETURN_DIAG   = 11, // Obstacle 30cm: Serong kembali mencari garis hitam
-  ST_AVOID_REJOIN_LINE   = 12, // Obstacle 30cm: Luruskan bodi ke garis hitam + rem
+  ST_AVOID_TURN_OUT      = 7,  // [ARCHIVE STATIC] Obstacle 30cm: Belok keluar arena
+  ST_AVOID_OUT_STRAIGHT  = 8,  // [ARCHIVE STATIC] Obstacle 30cm: Maju keluar menjauhi kotak
+  ST_AVOID_TURN_PARALLEL = 9,  // [ARCHIVE STATIC] Obstacle 30cm: Belok sejajar sisi kotak 30cm
+  ST_AVOID_PASS_PARALLEL = 10, // [ARCHIVE STATIC] Obstacle 30cm: Maju sejajar lewati kotak 30cm
+  ST_AVOID_RETURN_DIAG   = 11, // [ARCHIVE STATIC] Obstacle 30cm: Serong kembali mencari garis hitam
+  ST_AVOID_REJOIN_LINE   = 12, // [ARCHIVE STATIC] Obstacle 30cm: Luruskan bodi ke garis hitam + rem
   ST_FINISH_STOP         = 13, // Berhenti tepat di titik Finish
   ST_TES_LURUS           = 14, // Tes jalan lurus 2 detik untuk setel BALANS
   ST_KALIBRASI           = 15, // Kalibrasi non-blocking 6 detik
-  ST_UJI_TUNING          = 16
+  ST_UJI_TUNING          = 16,
+  ST_UWALL_TURN_OUT      = 17, // Ultrasonik 3-Sensor: Belok keluar menjauhi muka Wall
+  ST_UWALL_ACQUIRE       = 18, // Ultrasonik 3-Sensor: Maju & lengkung menangkap dinding samping
+  ST_UWALL_FOLLOW_PID    = 19, // Ultrasonik 3-Sensor: Susur dinding PID (Kiri/Kanan) + Guard
+  ST_UWALL_CORNER_CLEAR  = 20, // Ultrasonik 3-Sensor: Maju clearance lewati bibir sudut kotak
+  ST_UWALL_CORNER_WRAP   = 21, // Ultrasonik 3-Sensor: Belok busur mengitari sudut kotak
+  ST_UWALL_REJOIN_LINE   = 22  // Ultrasonik 3-Sensor: Luruskan bodi kembali ke garis hitam
 };
 
 enum ZonaGaris : int8_t {
@@ -73,8 +79,12 @@ extern float KdWall;
 extern float setpointWall;
 extern float batasDepanWall;
 extern float faktorDalamWall;
+extern int   wallClearanceMs;
 extern int   durasiBelokWall;
 extern int8_t arahHindar;
+extern int8_t wallSideAktif;
+extern bool   wallStandaloneMode;
+// [ARCHIVE STATIC WALL] Parameter manuver trapesium statis
 extern int   avoidOutMs;
 extern int   avoidPassMs;
 extern float wallSudut1;
@@ -111,10 +121,12 @@ extern int   lastPwmL, lastPwmR;
 extern int calMinTmp[3];
 extern int calMaxTmp[3];
 
-extern float distDepan, distKiri, rawDistDepan;
-extern float lastValidDepan, lastValidKiri;
+extern float distDepan, distKiri, distKanan;
+extern float rawDistDepan, rawDistKiri, rawDistKanan;
+extern float lastValidDepan, lastValidKiri, lastValidKanan;
 extern unsigned long tUS, tWallLoop;
 extern int   hitDepan;
+extern uint8_t cntWallFront;
 extern float errorWall, prevErrWall, pWall, iWall, dWall, pidWallOut;
 extern bool  wallPidFirst;
 extern float pwmWallL, pwmWallR;

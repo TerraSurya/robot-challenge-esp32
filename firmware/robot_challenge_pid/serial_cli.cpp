@@ -19,7 +19,7 @@ void mulaiKalibrasi6Detik(unsigned long now) {
 }
 
 void tampilSetelan() {
-  Serial.println(F("\n================ SETELAN ROBOT CHALLENGE v42 ================"));
+  Serial.println(F("\n================ SETELAN ROBOT CHALLENGE v45 (US 3-SENSOR) ================"));
   Serial.printf("Status       : %s | Mode: %s | Hit:#%d | Wall:#%d\n",
                 robotAktif ? "RUN" : "STOP", statusLabelUI, hitCount, obstaclePassCount);
   Serial.printf("Kalibrasi AO : Putih=[%d, %d, %d] | Hitam=[%d, %d, %d]\n",
@@ -30,8 +30,10 @@ void tampilSetelan() {
                 Kp, Kd, KT, MODE_TENGAH ? "ON" : "OFF", LURUS_RATA ? "ON" : "OFF");
   Serial.printf("Tikung & Rem : Luar=%.2f | Dalam=%.2f | Rem=%d ms\n",
                 LUAR_TIKUN, DALAM_TIKUN, REM_MS);
-  Serial.printf("Wall 30cm    : BatasDepan=%.1fcm | BukaKeluar(tout)=%dms | LewatWall(tpas)=%dms | Speed=%d\n",
-                batasDepanWall, avoidOutMs, avoidPassMs, wallSpeed);
+  Serial.printf("Wall US 3x   : BatasDepan=%.1fcm | Setpoint=%.1fcm | Speed=%d | KpW=%.2f KdW=%.2f\n",
+                batasDepanWall, setpointWall, wallSpeed, KpWall, KdWall);
+  Serial.printf("Sudut Wall   : Clearance=%dms | FaktorDalam=%.2f | MaxBelok=%dms | FailSafe<%.0fcm\n",
+                wallClearanceMs, faktorDalamWall, durasiBelokWall, WALL_FAILSAFE_BLOCK_CM);
   Serial.printf("Skala Putar  : Kiri=%.2f | Kanan=%.2f ms/°\n", MS_DER_KIRI, MS_DER_KANAN);
   Serial.printf("Misi Tanda   : Maju(x)=%dms | Mundur(y)=%dms | ModePelan=%.2f (%dms)\n",
                 pushKotakMs, mundurGanjilMs, POWER_PELAN_DEF, CARI_PELAN_MS_DEF);
@@ -59,8 +61,13 @@ void cekSerial() {
       Serial.printf("SENSOR AO | Kiri(32): %d (%.2f) | Tengah(34): %d (%.2f) | Kanan(35): %d (%.2f)\n",
                     rawADC[0], g[0], rawADC[1], g[1], rawADC[2], g[2]);
     } else if (c == 's' || c == 'S') {
-      float d = bacaJarak(TRIG_DEPAN, ECHO_DEPAN, 8000UL);
-      Serial.printf("ULTRASONIK | Depan: %.1f cm | Kiri: DISABLED/BYPASS (Trapesium US Depan)\n", d);
+      float dL = bacaJarak(TRIG_KIRI,  ECHO_KIRI,  8000UL);
+      delayMicroseconds(US_CROSSTALK_US);
+      float dD = bacaJarak(TRIG_DEPAN, ECHO_DEPAN, 8000UL);
+      delayMicroseconds(US_CROSSTALK_US);
+      float dR = bacaJarak(TRIG_KANAN, ECHO_KANAN, 8000UL);
+      Serial.printf("ULTRASONIK 3x | Kiri(19/21): %.1f cm | Depan(5/18): %.1f cm | Kanan(22/23): %.1f cm\n",
+                    dL, dD, dR);
     } else if (c == 't' || c == 'T') {
       hentikanRobot(now);
       robotAktif = true;

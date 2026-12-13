@@ -6,6 +6,7 @@
 
 void pindahState(StateMisi next, unsigned long now);
 void resetMisiPenuh();
+void mulaiHindarWallUltrasonik(int8_t arahDefault, bool standalone, unsigned long now);
 void jalankanMisi(unsigned long now);
 void mulaiManual(int kiri, int kanan, unsigned long now);
 void akhiriManual(unsigned long now);

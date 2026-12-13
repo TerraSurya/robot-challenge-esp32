@@ -317,14 +317,14 @@ void prosesIkutiGaris(unsigned long now) {
   // 2. Cek Wall Merah 30cm di depan (hanya saat berada di zona aman/lurus, bukan tikungan tajam)
   bool sedangTikungTajam = (zonaGaris == ZONA_LEPAS_KIRI || zonaGaris == ZONA_LEPAS_KANAN);
   if (!sedangTikungTajam && cekObstacleDepan(now)) {
-    hitDepan         = 0;
-    avoidLineLeft    = false;
-    avoidCorners     = 0;
-    tAvoidTotalMulai = now;
-    arahHindar       = (hitCount >= 2 || obstaclePassCount >= 1) ? 1 : -1;
-    setLastMsg("Obstacle %.1fcm! Hindar %s ke luar arena.",
-               distDepan, (arahHindar < 0) ? "KIRI" : "KANAN");
-    pindahState(ST_AVOID_TURN_OUT, now);
+    const float dAwal = distDepan;
+    const int8_t arahDefault = (hitCount >= 2 || obstaclePassCount >= 1) ? +1 : -1;
+    mulaiHindarWallUltrasonik(arahDefault, false, now);
+    if (arahHindar == arahDefault) {
+      setLastMsg("Obstacle %.1fcm! Hindar %s (Susur US %s).",
+                 dAwal, (arahHindar < 0) ? "KIRI" : "KANAN",
+                 (wallSideAktif < 0) ? "KIRI" : "KANAN");
+    }
     return;
   }
 

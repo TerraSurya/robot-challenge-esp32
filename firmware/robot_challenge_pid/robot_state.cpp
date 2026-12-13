@@ -42,8 +42,12 @@ float KdWall           = KD_WALL_DEF;
 float setpointWall     = SETPOINT_WALL_DEF;
 float batasDepanWall   = BATAS_DEPAN_WALL_DEF;
 float faktorDalamWall  = FAKTOR_DALAM_WALL_DEF;
+int   wallClearanceMs  = WALL_CLEARANCE_MS_DEF;
 int   durasiBelokWall  = DURASI_BELOK_WALL_DEF;
 int8_t arahHindar      = -1;
+int8_t wallSideAktif   = 0;     // -1 = susur US Kiri, +1 = susur US Kanan, 0 = non-aktif
+bool   wallStandaloneMode = false;
+// [ARCHIVE STATIC WALL] Parameter manuver trapesium statis
 int   avoidOutMs       = AVOID_OUT_MS_DEF;
 int   avoidPassMs      = AVOID_PASS_MS_DEF;
 float wallSudut1       = WALL_SUDUT1_DEF;
@@ -81,10 +85,12 @@ int   lastPwmL = 0, lastPwmR = 0;
 int calMinTmp[3] = {4095, 4095, 4095};
 int calMaxTmp[3] = {0, 0, 0};
 
-float distDepan = 999.0f, distKiri = 999.0f, rawDistDepan = 999.0f;
-float lastValidDepan = 50.0f, lastValidKiri = SETPOINT_WALL_DEF;
+float distDepan = 999.0f, distKiri = 999.0f, distKanan = 999.0f;
+float rawDistDepan = 999.0f, rawDistKiri = 999.0f, rawDistKanan = 999.0f;
+float lastValidDepan = 999.0f, lastValidKiri = 999.0f, lastValidKanan = 999.0f;
 unsigned long tUS = 0, tWallLoop = 0;
 int   hitDepan = 0;
+uint8_t cntWallFront = 0;
 float errorWall = 0, prevErrWall = 0, pWall = 0, iWall = 0, dWall = 0, pidWallOut = 0;
 bool  wallPidFirst = true;
 float pwmWallL = 0.0f, pwmWallR = 0.0f;

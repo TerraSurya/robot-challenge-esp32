@@ -104,19 +104,21 @@ static float ambangWallAuto() {
   return batasDepanWall + constrain((POWER_GARIS - 0.36f) * 15.0f, 0.0f, 6.0f);
 }
 
-// Payload /status dengan mapping lengkap sensor & kecepatan roda kiri/kanan
+// Payload /status dengan mapping lengkap 3 sensor garis, 3 sensor ultrasonik & kecepatan roda
 static void handleStatus() {
   int rssi = isApMode ? 0 : WiFi.RSSI();
   unsigned int hitam = 0;
   for (int i = 0; i < 3; i++) {
     if (gelapVal[i] > GELAP_PENUH) hitam |= 1U << i;
   }
-  char json[780];
+  char json[960];
   snprintf(json, sizeof(json),
     "{\"run\":%s,\"man\":%s,\"st\":\"%s\",\"sub\":\"%s\",\"zn\":%d,\"pos\":%.2f,"
     "\"hit\":%d,\"obs\":%d,\"pl\":%d,\"pr\":%d,"
     "\"g\":[%d,%d,%d],\"m\":[%d,%d,%d],\"adc\":[%d,%d,%d],\"black\":%u,"
-    "\"ud\":%.1f,\"udr\":%.1f,\"uh\":%d,\"ub\":%.1f,\"uk\":%.1f,"
+    "\"ud\":%.1f,\"udr\":%.1f,\"uh\":%d,\"ub\":%.1f,"
+    "\"uk\":%.1f,\"ukr\":%.1f,\"ur\":%.1f,\"urr\":%.1f,"
+    "\"wside\":%d,\"werr\":%.2f,\"wpid\":%.1f,\"wcrn\":%u,"
     "\"rssi\":%d,\"rev\":%lu,\"session\":\"%s\",\"wallRun\":%lu,\"wallDone\":%s,"
     "\"wallCommand\":\"%s\",\"wallDir\":\"%c\",\"wallRev\":%lu,"
     "\"missionStep\":%d,\"msg\":\"%s\"}",
@@ -128,7 +130,9 @@ static void handleStatus() {
     (int)(gelapVal[0] * 100.0f), (int)(gelapVal[1] * 100.0f), (int)(gelapVal[2] * 100.0f),
     (int)(mentah[0] * 100.0f), (int)(mentah[1] * 100.0f), (int)(mentah[2] * 100.0f),
     rawADC[0], rawADC[1], rawADC[2], hitam,
-    distDepan, rawDistDepan, hitDepan, ambangWallAuto(), distKiri,
+    distDepan, rawDistDepan, hitDepan, ambangWallAuto(),
+    distKiri, rawDistKiri, distKanan, rawDistKanan,
+    (int)wallSideAktif, errorWall, pidWallOut, (unsigned)avoidCorners,
     rssi, (unsigned long)configRev, sesiWall, (unsigned long)idUjiWall, ujiWallSelesai() ? "true" : "false",
     perintahUjiWall, arahKeluarUjiWall, (unsigned long)revisiUjiWall,
     langkahRancanganMisi(), lastLogMsg
@@ -145,13 +149,15 @@ static void handleConfig() {
   const StatusProfil profilB = statusProfil('B', pwB, kpB, kdB);
   const StatusProfil profilC = statusProfil('C', pwC, kpC, kdC);
 
-  char json[1024];
+  char json[1152];
   snprintf(json, sizeof(json),
     "{\"rev\":%lu,\"robot\":\"%s\",\"session\":\"%s\",\"wallUndo\":%s,"
     "\"pw\":%.2f,\"bal\":%.4f,\"kp\":%.2f,\"kd\":%.2f,\"kt\":%.2f,"
     "\"minL\":%.4f,\"minR\":%.4f,\"wcl\":%u,\"wcr\":%u,\"ub\":%.1f,"
     "\"lr\":%d,\"mt\":%d,\"lu\":%.2f,\"dl\":%.2f,\"rm\":%d,\"mkf\":%.4f,"
-    "\"bdp\":%.1f,\"tout\":%d,\"tpas\":%d,\"ws1\":%.2f,\"ws2\":%.2f,\"ws3\":%.2f,\"spw\":%.1f,\"wspd\":%d,\"kpw\":%.2f,\"kdw\":%.2f,"
+    "\"bdp\":%.1f,\"spw\":%.1f,\"wspd\":%d,\"kpw\":%.2f,\"kdw\":%.2f,"
+    "\"wclr\":%d,\"wfd\":%.2f,\"tbw\":%d,"
+    "\"tout\":%d,\"tpas\":%d,\"ws1\":%.2f,\"ws2\":%.2f,\"ws3\":%.2f,"
     "\"tpush\":%d,\"tmund\":%d,\"mdk\":%.2f,\"mdl\":%.2f,\"bcab\":%d,\"sfin\":%d,"
     "\"cw\":[%d,%d,%d],\"cb\":[%d,%d,%d],"
     "\"prof\":[%d,%d,%d],"
@@ -161,7 +167,9 @@ static void handleConfig() {
     minPwmKiri(), minPwmKanan(), (unsigned)tuning.wallKiri, (unsigned)tuning.wallKanan, ambangWallAuto(),
     LURUS_RATA ? 1 : 0, MODE_TENGAH ? 1 : 0,
     LUAR_TIKUN, DALAM_TIKUN, REM_MS, MIN_KANAN_FAKTOR,
-    batasDepanWall, avoidOutMs, avoidPassMs, wallSudut1, wallSudut2, wallSudut3, setpointWall, wallSpeed, KpWall, KdWall,
+    batasDepanWall, setpointWall, wallSpeed, KpWall, KdWall,
+    wallClearanceMs, faktorDalamWall, durasiBelokWall,
+    avoidOutMs, avoidPassMs, wallSudut1, wallSudut2, wallSudut3,
     pushKotakMs, mundurGanjilMs, MS_DER_KANAN, MS_DER_KIRI,
     belokCabangGanjil ? 1 : 0, stopDiFinish ? 1 : 0,
     calW[0], calW[1], calW[2], calB[0], calB[1], calB[2],
@@ -201,6 +209,9 @@ static void handleSet() {
   else if (k == "wspd")  wallSpeed         = constrain((int)v, PWM_MIN_GERAK + 4, 160);
   else if (k == "kpw")   KpWall            = constrain(v, 0.10f, 4.00f);
   else if (k == "kdw")   KdWall            = constrain(v, 0.00f, 2.50f);
+  else if (k == "wclr")  wallClearanceMs   = constrain((int)v, 40, 350);
+  else if (k == "wfd")   faktorDalamWall   = constrain(v, 0.45f, 0.85f);
+  else if (k == "tbw")   durasiBelokWall   = constrain((int)v, 300, 1200);
   else if (k == "tpush") pushKotakMs       = constrain((int)v, 0, 800);
   else if (k == "tmund") mundurGanjilMs    = constrain((int)v, 200, 2000);
   else if (k == "mdk")   MS_DER_KANAN      = constrain(v, 2.00f, 10.00f);
@@ -296,10 +307,12 @@ static void handleUjiTuning(const String& command, unsigned long now) {
   } daftar[] = {
     {"uji_mundur", UjiTuning::TigaSensorMundur}, {"uji_putar", UjiTuning::TigaSensorPutar},
     {"uji_cari", UjiTuning::CariJalur}, {"uji_finish", UjiTuning::SensorFinish},
-    {"uji_bdp", UjiTuning::WallJarak}, {"uji_tout", UjiTuning::WallBuka},
-    {"uji_tpas", UjiTuning::WallLewat}, {"uji_wspd", UjiTuning::WallKecepatan},
+    {"uji_bdp", UjiTuning::WallJarak}, {"uji_wspd", UjiTuning::WallKecepatan},
+    {"uji_wsudut", UjiTuning::WallSudut}, {"uji_ang90", UjiTuning::WallPutar90},
+    // [ARCHIVE STATIC WALL]
+    {"uji_tout", UjiTuning::WallBuka}, {"uji_tpas", UjiTuning::WallLewat},
     {"uji_ws1", UjiTuning::WallKeluar}, {"uji_ws2", UjiTuning::WallSejajar},
-    {"uji_ws3", UjiTuning::WallKembali}, {"uji_ang90", UjiTuning::WallPutar90}
+    {"uji_ws3", UjiTuning::WallKembali}
   };
   for (const auto& item : daftar) {
     if (command != item.command) continue;
@@ -359,22 +372,24 @@ static void handleCmd() {
     setLastMsg("Tes Tanda Khusus: Maju %dms -> Mundur %dms -> Cari Pelan...", pushKotakMs, mundurGanjilMs);
   } else if (c == "tes_av_l") {
     hentikanRobot(now);
-    arahHindar = -1;
-    avoidLineLeft = false;
-    avoidCorners = 0;
-    tAvoidTotalMulai = now;
     robotAktif = true;
-    pindahState(ST_AVOID_TURN_OUT, now);
-    setLastMsg("Tes Hindar KIRI (Luar Arena Start)...");
+    mulaiHindarWallUltrasonik(-1, false, now);
+    setLastMsg("Tes Hindar KIRI (Susur US Kanan — Start)...");
   } else if (c == "tes_av_r") {
     hentikanRobot(now);
-    arahHindar = +1;
-    avoidLineLeft = false;
-    avoidCorners = 0;
-    tAvoidTotalMulai = now;
     robotAktif = true;
-    pindahState(ST_AVOID_TURN_OUT, now);
-    setLastMsg("Tes Hindar KANAN (Luar Arena Balik)...");
+    mulaiHindarWallUltrasonik(+1, false, now);
+    setLastMsg("Tes Hindar KANAN (Susur US Kiri — Balik)...");
+  } else if (c == "run_wall_l") {
+    // Mode Susur Wall KIRI Saja (US Kiri): dinding di kiri (wallSide=-1), mentok depan putar kanan (+1)
+    hentikanRobot(now);
+    robotAktif = true;
+    mulaiHindarWallUltrasonik(+1, true, now);
+  } else if (c == "run_wall_r") {
+    // Mode Susur Wall KANAN Saja (US Kanan): dinding di kanan (wallSide=+1), mentok depan putar kiri (-1)
+    hentikanRobot(now);
+    robotAktif = true;
+    mulaiHindarWallUltrasonik(-1, true, now);
   } else if (c == "rmisi") {
     const bool lanjut = robotAktif && stateMisi != ST_UJI_TUNING && !rancanganMisiAktif();
     hentikanRobot(now);

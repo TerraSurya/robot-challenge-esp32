@@ -51,16 +51,27 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   switch (uji) {
     case UjiTuning::TigaSensorMundur: durasiUji = mundurGanjilMs; break;
     case UjiTuning::TigaSensorPutar:  arahUji = ARAH_BALIK; durasiUji = msSudut(180.0f, arahUji); break;
+    case UjiTuning::WallKecepatan:    durasiUji = 1000; break;
+    case UjiTuning::WallSudut:        durasiUji = (unsigned long)wallClearanceMs + REM_MANUVER_MS + max(220UL, msSudut(90.0f, arahUji)); break;
+    case UjiTuning::WallJarak:        break;
+    case UjiTuning::CariJalur:        durasiUji = 3000; break;
+    case UjiTuning::SensorFinish:     durasiUji = SIAGA_MAKS_MS; break;
+    case UjiTuning::WallPutar90:      durasiUji = msSudut(90.0f, arahUji); break;
+    // [ARCHIVE STATIC WALL] Uji gerak trapesium statis (dinonaktifkan)
+#if 0
     case UjiTuning::WallBuka:         durasiUji = avoidOutMs; break;
     case UjiTuning::WallLewat:        durasiUji = avoidPassMs; break;
-    case UjiTuning::WallKecepatan:    durasiUji = 1000; break;
-    case UjiTuning::WallKeluar:      durasiUji = msSudutWall(wallSudut1, arahUji); break;
-    case UjiTuning::WallSejajar:     arahUji = -arahKeluar; durasiUji = msSudutWall(wallSudut2, arahUji); break;
-    case UjiTuning::WallKembali:     arahUji = -arahKeluar; durasiUji = msSudutWall(wallSudut3, arahUji); break;
-    case UjiTuning::WallJarak:       break;
-    case UjiTuning::CariJalur:      durasiUji = 3000; break;
-    case UjiTuning::SensorFinish:   durasiUji = SIAGA_MAKS_MS; break;
-    case UjiTuning::WallPutar90:     durasiUji = msSudut(90.0f, arahUji); break;
+    case UjiTuning::WallKeluar:       durasiUji = msSudutWall(wallSudut1, arahUji); break;
+    case UjiTuning::WallSejajar:      arahUji = -arahKeluar; durasiUji = msSudutWall(wallSudut2, arahUji); break;
+    case UjiTuning::WallKembali:      arahUji = -arahKeluar; durasiUji = msSudutWall(wallSudut3, arahUji); break;
+#else
+    case UjiTuning::WallBuka:
+    case UjiTuning::WallLewat:
+    case UjiTuning::WallKeluar:
+    case UjiTuning::WallSejajar:
+    case UjiTuning::WallKembali:
+      return false;
+#endif
   }
 
   robotAktif = true;
@@ -82,7 +93,8 @@ void jalankanUjiTuning(unsigned long now) {
   if (jenisUji == UjiTuning::CariJalur) {
     if (now - sensorWallTerakhir >= US_MS) {
       sensorWallTerakhir = now;
-      updateSensorWall();
+      distDepan = bacaJarakEMA(TRIG_DEPAN, ECHO_DEPAN, lastValidDepan, US_TIMEOUT_DEPAN);
+      lastValidDepan = (distDepan < 75.0f) ? distDepan : 999.0f;
       if (wallTerlaluDekat(sampelWall)) {
         hentikanRobot(now);
         setLastMsg("Uji cari garis dihentikan karena Wall dekat.");
@@ -150,20 +162,13 @@ void jalankanUjiTuning(unsigned long now) {
   }
 
   const bool cekJarak = jenisUji == UjiTuning::WallJarak;
-  const bool maju = jenisUji == UjiTuning::WallBuka || jenisUji == UjiTuning::WallLewat ||
-                    jenisUji == UjiTuning::WallKecepatan;
-  const bool belokWall = jenisUji == UjiTuning::WallKeluar || jenisUji == UjiTuning::WallSejajar ||
-                         jenisUji == UjiTuning::WallKembali;
-  if (belokWall && !motorWallBisaBelok()) {
-    hentikanRobot(now);
-    setLastMsg("Batas PWM minimum motor terlalu tinggi untuk belok Wall halus.");
-    return;
-  }
+  const bool maju = jenisUji == UjiTuning::WallKecepatan;
+  const bool ujiSudut = jenisUji == UjiTuning::WallSudut;
   const bool ujiPutar90 = jenisUji == UjiTuning::WallPutar90;
-  if ((cekJarak || maju || belokWall || ujiPutar90) && now - sensorWallTerakhir >= US_MS) {
+  if ((cekJarak || maju || ujiSudut || ujiPutar90) && now - sensorWallTerakhir >= US_MS) {
     sensorWallTerakhir = now;
-    updateSensorWall();
-    if (belokWall || ujiPutar90) {
+    updateSensorWall(0);
+    if (ujiSudut || ujiPutar90) {
       if (wallTerlaluDekat(sampelWall)) {
         hentikanRobot(now);
         setLastMsg("Wall terlalu dekat (%.1f cm). Uji dihentikan.", rawDistDepan);
@@ -199,10 +204,22 @@ void jalankanUjiTuning(unsigned long now) {
   }
 
   if (maju) {
-    setMotorWallMaju(pwmUji, 0, 0.0f, now);
-  } else if (belokWall) {
-    const int fase = jenisUji == UjiTuning::WallKeluar ? 0 : jenisUji == UjiTuning::WallSejajar ? 1 : 2;
-    setMotorWallMaju(pwmUji, arahUji, bukaanBelokWall(elapsed, durasiUji, fase), now, fase);
+    setMotorWallHalus(pwmUji, pwmUji, 16.0f);
+  } else if (ujiSudut) {
+    if (elapsed < (unsigned long)wallClearanceMs) {
+      setMotorWallHalus(pwmUji, pwmUji, 16.0f);
+    } else if (elapsed < (unsigned long)wallClearanceMs + REM_MANUVER_MS) {
+      remR();
+    } else {
+      // Putar di tempat 90° (Tank Pivot) sesuai FSM ST_UWALL_CORNER_WRAP
+      putarTempat(arahUji);
+#if 0 // [ARCHIVE ARC CORNER] Busur mobil lama
+      const int spdLuar  = min(195, pwmUji + 28);
+      const int spdDalam = max(PWM_MIN_GERAK, (int)(pwmUji * faktorDalamWall));
+      if (arahUji > 0) setMotorWallHalus(spdLuar, spdDalam, 22.0f);
+      else             setMotorWallHalus(spdDalam, spdLuar, 22.0f);
+#endif
+    }
   } else if (jenisUji == UjiTuning::TigaSensorMundur) {
     const int base = tuning.tandaMundurPwm ? tuning.tandaMundurPwm :
                      max((int)PWM_MIN_GERAK + 14, (int)(SPEED_MAJU * POWER_MANUVER));

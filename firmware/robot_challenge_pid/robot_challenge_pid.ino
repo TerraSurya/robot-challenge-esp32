@@ -1,6 +1,6 @@
 // ============================================================================
-//     ROBOT CHALLENGE HYBRID (v42 STABLE): 3x TCRT5000 + 2x HC-SR04 (ESP32)
-//     Struktur Modular Multi-File | Mesin Stabil v41 | Smart-Lock WiFi 19.5dBm
+//     ROBOT CHALLENGE HYBRID (v45 US-3SENSOR): 3x TCRT5000 + 3x HC-SR04 (ESP32)
+//     Struktur Modular Multi-File | Mesin Stabil 7-Zona | Wall PID 3-Sensor
 // ============================================================================
 // Buka file ini di Arduino IDE. Seluruh modul (.h / .cpp) akan otomatis
 // tampil sebagai tab terpisah yang rapi dan mudah dirawat.
@@ -49,13 +49,12 @@ void loop() {
   } else if (robotAktif) {
     jalankanMisi(now);
   } else {
-    // Tetap perbarui pembacaan sensor & preview Zona 7-Zona di layar Web UI saat STOP
+    // Tetap perbarui pembacaan 3 sensor garis & 3 sensor ultrasonik (round-robin) saat STOP
     static unsigned long tIdleRead = 0;
-    if (now - tIdleRead >= 60) {
+    if (now - tIdleRead >= 40) {
       tIdleRead = now;
       updateZonaPreviewIdle(now);
-      distDepan = bacaJarakEMA(TRIG_DEPAN, ECHO_DEPAN, lastValidDepan, US_TIMEOUT_DEPAN);
-      lastValidDepan = (distDepan < 75.0f) ? distDepan : 999.0f;
+      updateSensorIdleRoundRobin();
     }
     stopR();
   }

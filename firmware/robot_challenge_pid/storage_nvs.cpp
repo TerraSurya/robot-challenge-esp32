@@ -84,6 +84,8 @@ bool simpanSemuaKeFlash() {
   ok &= prefs.putFloat("kdw", KdWall) > 0;
   ok &= prefs.putFloat("spw", setpointWall) > 0;
   ok &= prefs.putFloat("bdp", batasDepanWall) > 0;
+  ok &= prefs.putFloat("wfd", faktorDalamWall) > 0;
+  ok &= prefs.putInt("wclr", wallClearanceMs) > 0;
   ok &= prefs.putInt("tbw", durasiBelokWall) > 0;
   ok &= prefs.putInt("tout", avoidOutMs) > 0;
   ok &= prefs.putInt("tpas", avoidPassMs) > 0;
@@ -177,9 +179,11 @@ void muatSemuaDariFlash() {
   wallSpeed         = constrain(prefs.getInt("wspd", WALL_SPEED_DEF), PWM_MIN_GERAK + 4, 160);
   KpWall            = prefs.getFloat("kpw", KP_WALL_DEF);
   KdWall            = prefs.getFloat("kdw", KD_WALL_DEF);
-  setpointWall      = prefs.getFloat("spw", SETPOINT_WALL_DEF);
-  batasDepanWall    = prefs.getFloat("bdp", BATAS_DEPAN_WALL_DEF);
-  durasiBelokWall   = prefs.getInt("tbw", DURASI_BELOK_WALL_DEF);
+  setpointWall      = constrain(prefs.getFloat("spw", SETPOINT_WALL_DEF), 7.0f, 22.0f);
+  batasDepanWall    = constrain(prefs.getFloat("bdp", BATAS_DEPAN_WALL_DEF), 10.0f, 35.0f);
+  faktorDalamWall   = constrain(prefs.getFloat("wfd", FAKTOR_DALAM_WALL_DEF), 0.45f, 0.85f);
+  wallClearanceMs   = constrain(prefs.getInt("wclr", WALL_CLEARANCE_MS_DEF), 40, 350);
+  durasiBelokWall   = constrain(prefs.getInt("tbw", DURASI_BELOK_WALL_DEF), 300, 1200);
   avoidOutMs        = prefs.getInt("tout", AVOID_OUT_MS_DEF);
   avoidPassMs       = prefs.getInt("tpas", AVOID_PASS_MS_DEF);
   const float sudut1 = bacaSudutWall(prefs, "ws1", "angout", WALL_SUDUT1_DEF);
@@ -223,6 +227,8 @@ bool resetKeDefaultV41() {
   KdWall            = KD_WALL_DEF;
   setpointWall      = SETPOINT_WALL_DEF;
   batasDepanWall    = BATAS_DEPAN_WALL_DEF;
+  faktorDalamWall   = FAKTOR_DALAM_WALL_DEF;
+  wallClearanceMs   = WALL_CLEARANCE_MS_DEF;
   durasiBelokWall   = DURASI_BELOK_WALL_DEF;
   avoidOutMs        = AVOID_OUT_MS_DEF;
   avoidPassMs       = AVOID_PASS_MS_DEF;
@@ -299,6 +305,12 @@ struct DataProfilDenganSkalaKiri {
   DataProfilLanjutan profil;
   float skalaKiri;
 };
+struct DataProfilWallUS {
+  DataProfilDenganSkalaKiri dasar;
+  float faktorDalam;
+  int32_t wallClearance;
+  int32_t durasiBelok;
+};
 
 static_assert(sizeof(DataProfilHybrid) == 100, "Format profil hybrid berubah");
 static_assert(sizeof(DataProfilV1) == 96, "Format profil v1 berubah");
@@ -369,8 +381,12 @@ bool adaKunciProfil(Preferences& p, const SetelanProfil<T> (&setelan)[N]) {
 }
 
 StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfil = nullptr,
-                       float* skalaKiriProfil = nullptr) {
+                       float* skalaKiriProfil = nullptr, float* faktorDalamProfil = nullptr,
+                       int* clearanceProfil = nullptr, int* durasiBelokProfil = nullptr) {
   if (tuningProfil) *tuningProfil = TuningLanjutan{};
+  if (faktorDalamProfil) *faktorDalamProfil = FAKTOR_DALAM_WALL_DEF;
+  if (clearanceProfil) *clearanceProfil = WALL_CLEARANCE_MS_DEF;
+  if (durasiBelokProfil) *durasiBelokProfil = DURASI_BELOK_WALL_DEF;
   const char* ns = profNS(slot);
   Preferences p;
   if (!ns) return StatusProfil::Kosong;
@@ -389,7 +405,22 @@ StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfi
   StatusProfil status = StatusProfil::Kosong;
   float skalaKiri = NAN;
   const size_t ukuran = p.getBytesLength(KUNCI_PROFIL);
-  if (ukuran == sizeof(DataProfilDenganSkalaKiri)) {
+  if (ukuran == sizeof(DataProfilWallUS)) {
+    DataProfilWallUS versi{};
+    if (p.getBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi) &&
+        dataProfilValid(versi.dasar.profil.dasar) && tuningValid(versi.dasar.profil.lanjutan) &&
+        std::isfinite(versi.dasar.skalaKiri) && std::isfinite(versi.faktorDalam)) {
+      data = versi.dasar.profil.dasar;
+      if (tuningProfil) *tuningProfil = versi.dasar.profil.lanjutan;
+      skalaKiri = versi.dasar.skalaKiri;
+      if (faktorDalamProfil) *faktorDalamProfil = constrain(versi.faktorDalam, 0.45f, 0.85f);
+      if (clearanceProfil)   *clearanceProfil   = constrain((int)versi.wallClearance, 40, 350);
+      if (durasiBelokProfil) *durasiBelokProfil = constrain((int)versi.durasiBelok, 300, 1200);
+      status = StatusProfil::Tersimpan;
+    } else {
+      status = StatusProfil::Rusak;
+    }
+  } else if (ukuran == sizeof(DataProfilDenganSkalaKiri)) {
     DataProfilDenganSkalaKiri versi{};
     if (p.getBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi) &&
         dataProfilValid(versi.profil.dasar) && tuningValid(versi.profil.lanjutan) &&
@@ -480,8 +511,9 @@ bool simpanProfil(char slot) {
   for (size_t i = 0; i < jumlah(sudut); ++i) data.sudut[i] = sudut[i].nilai;
   for (size_t i = 0; i < jumlah(pilihan); ++i) data.pilihan |= uint32_t(pilihan[i].nilai) << i;
 
-  const DataProfilDenganSkalaKiri versi{{data, tuning}, MS_DER_KIRI};
+  const DataProfilWallUS versi{{{data, tuning}, MS_DER_KIRI}, faktorDalamWall, wallClearanceMs, durasiBelokWall};
   const bool ok = dataProfilValid(data) && tuningValid(tuning) && std::isfinite(MS_DER_KIRI) &&
+                  std::isfinite(faktorDalamWall) &&
                   p.putBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi);
   p.end();
   if (ok) bumpConfigRev();
@@ -497,7 +529,11 @@ bool muatProfil(char slot) {
   DataProfil data{};
   TuningLanjutan tuningProfil{};
   float skalaKiri = MS_DER_DEFAULT;
-  const StatusProfil status = bacaProfil(slot, data, &tuningProfil, &skalaKiri);
+  float faktorDalam = FAKTOR_DALAM_WALL_DEF;
+  int clearanceProfil = WALL_CLEARANCE_MS_DEF;
+  int durasiBelokProfil = DURASI_BELOK_WALL_DEF;
+  const StatusProfil status = bacaProfil(slot, data, &tuningProfil, &skalaKiri,
+                                         &faktorDalam, &clearanceProfil, &durasiBelokProfil);
   if (status != StatusProfil::Tersimpan) {
     setLastMsg(status == StatusProfil::Rusak ? "Profil %c rusak. Simpan ulang setelan ke slot ini."
                                             : "Profil %c belum tersimpan.", slot);
@@ -506,6 +542,9 @@ bool muatProfil(char slot) {
 
   for (size_t i = 0; i < jumlah(pecahan); ++i) pecahan[i].nilai = data.pecahan[i];
   MS_DER_KIRI = constrain(skalaKiri, 2.0f, 10.0f);
+  faktorDalamWall = constrain(faktorDalam, 0.45f, 0.85f);
+  wallClearanceMs = constrain(clearanceProfil, 40, 350);
+  durasiBelokWall = constrain(durasiBelokProfil, 300, 1200);
   for (size_t i = 0; i < jumlah(bulat); ++i) bulat[i].nilai = data.bulat[i];
   for (size_t i = 0; i < jumlah(sudut); ++i) sudut[i].nilai = constrain(data.sudut[i], 30.0f, 135.0f);
   for (size_t i = 0; i < jumlah(pilihan); ++i) pilihan[i].nilai = (data.pilihan & (1U << i)) != 0;

@@ -7,7 +7,7 @@ Repositori firmware dan dokumentasi perangkat keras untuk **Robot Mobil Otonom B
 ## Fitur Utama
 
 - **Mesin Stabilitas Garis (`v41/v42`):** Oversampling ADC 8x, *deadband* 18%, `LURUS_RATA` (kunci lurus saat sensor tengah hitam), poros sensor tengah (`MODE_TENGAH`), *slew-rate* asimetris, dan **Rem Aktif L298N (`80 ms`)** saat keluar tikungan tajam.
-- **Wall Follower PID Obstacle 30 cm:** Menghindari dinding/obstacle merah 30 cm secara otomatis saat berangkat (lewat sisi atas) maupun pulang (lewat sisi bawah) menggunakan 2 sensor ultrasonik (`Depan` & `Kiri`).
+- **Wall Follower PID 3-Sensor Ultrasonik (Depan, Kiri, Kanan):** Menghindari dinding/obstacle merah 30×30 cm secara adaptif saat berangkat (hindar kiri → susur pakai **US Kanan**) maupun pulang (hindar kanan → susur pakai **US Kiri**), lengkap dengan *opposite-side guard*, *fail-safe* `< 10 cm`, filter Median-3 + EMA per sensor, dan hanya aktif di Mode Wall (nol *overhead* pada loop Line Follower 10 ms).
 - **Logika Misi Kotak Ganjil / Genap:**
   - **Hitungan Ganjil (`#1`):** Dorong Kotak 1 masuk area target → Mundur lurus → Belok kiri masuk cabang jalur atas.
   - **Hitungan Genap (`#2`):** Dorong Kotak 2 masuk area target → Mundur aman sedikit → Putar balik `180°` → Pulang ke rute merah hingga berhenti otomatis di titik **Finish**.
@@ -31,7 +31,7 @@ Repositori firmware dan dokumentasi perangkat keras untuk **Robot Mobil Otonom B
 │       ├── config.h                       # Definisi pin GPIO & konstanta default
 │       ├── robot_state.h / .cpp           # Struct state misi & variabel konfigurasi
 │       ├── motor_driver.h / .cpp          # Driver PWM L298N, trim balans & rem aktif
-│       ├── sensors.h / .cpp               # 3x TCRT5000 Analog (AO) & 2x HC-SR04
+│       ├── sensors.h / .cpp               # 3x TCRT5000 Analog (AO) & 3x HC-SR04 (Depan, Kiri, Kanan)
 │       ├── line_follower.h / .cpp         # Mesin stabilitas garis PD + mode TIKUN
 │       ├── wall_follower.h / .cpp         # Kontrol PID susur dinding 30 cm
 │       ├── mission_fsm.h / .cpp           # Finite State Machine misi lengkap
@@ -55,8 +55,9 @@ Repositori firmware dan dokumentasi perangkat keras untuk **Robot Mobil Otonom B
 | **Line Sensor Kiri** | `AO` | `GPIO 32` | ADC1_CH4 (Aman bersama WiFi) |
 | **Line Sensor Tengah** | `AO` | `GPIO 34` | ADC1_CH6 (Input Only) |
 | **Line Sensor Kanan** | `AO` | `GPIO 35` | ADC1_CH7 (Input Only) |
-| **Ultrasonik Depan** | `TRIG`, `ECHO` | `GPIO 5`, `18` | Deteksi Wall Merah 30 cm |
-| **Ultrasonik Kiri** | `TRIG`, `ECHO` | `GPIO 19`, `21` | PID susur Wall Merah 30 cm |
+| **Ultrasonik Depan** | `TRIG`, `ECHO` | `GPIO 5`, `18` | Deteksi Wall Merah 30 cm (via 1kΩ/2kΩ) |
+| **Ultrasonik Kiri** | `TRIG`, `ECHO` | `GPIO 19`, `21` | PID susur Wall (Pulang) + Guard (via 1kΩ/2kΩ) |
+| **Ultrasonik Kanan** | `TRIG`, `ECHO` | `GPIO 22`, `23` | PID susur Wall (Berangkat) + Guard (via 1kΩ/2kΩ) |
 
 Detail skema kabel, *voltage divider*, dan distribusi daya tersedia di [docs/PRD_WIRING.md](docs/PRD_WIRING.md).
 

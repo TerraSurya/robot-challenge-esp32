@@ -20,11 +20,13 @@
 #define LINE_TENGAH_A0  34
 #define LINE_KANAN_A0   35
 
-// ---------- Pin 2x Sensor Ultrasonik HC-SR04 (Depan & Kiri) ----------
+// ---------- Pin 3x Sensor Ultrasonik HC-SR04 (Depan, Kiri, Kanan) ----------
 #define TRIG_DEPAN 5
 #define ECHO_DEPAN 18
 #define TRIG_KIRI  19
 #define ECHO_KIRI  21
+#define TRIG_KANAN 22
+#define ECHO_KANAN 23
 
 #define BALIK_ARAH_GARIS 0
 #define PWM_FREQ         1000
@@ -109,26 +111,37 @@
 #define BALIK_MAKS_FRAKSI 1.60f
 #define KEBAL_BALIK_MS    1100
 
-// ---------- Parameter Wall Follower PID (Obstacle Merah 30x30cm - Default Profil A) ----------
-#define WALL_SPEED_DEF        78
-#define KP_WALL_DEF           1.20f
-#define KI_WALL_DEF           0.001f
-#define KD_WALL_DEF           0.40f
-#define SETPOINT_WALL_DEF     15.0f
-#define BATAS_DEPAN_WALL_DEF  20.0f
-#define FAKTOR_DALAM_WALL_DEF 0.72f
-#define CLEARANCE_WALL_MS     95
-#define DURASI_BELOK_WALL_DEF 680
-#define AVOID_OUT_MS_DEF      680
-#define AVOID_PASS_MS_DEF     1350
-#define WALL_SUDUT1_DEF       90.0f
-#define WALL_SUDUT2_DEF       90.0f
-#define WALL_SUDUT3_DEF       90.0f
-#define WALL_LOOP_MS          25
+// ---------- Parameter Wall Follower 3-Sensor Ultrasonik (Obstacle Merah 30x30cm) ----------
+#define WALL_SPEED_DEF         78
+#define KP_WALL_DEF            1.20f
+#define KI_WALL_DEF            0.001f
+#define KD_WALL_DEF            0.40f
+#define SETPOINT_WALL_DEF      13.0f   // Target jarak samping ideal ke dinding (cm)
+#define BATAS_DEPAN_WALL_DEF   20.0f   // Jarak deteksi depan mulai belok keluar (cm)
+#define FAKTOR_DALAM_WALL_DEF  0.68f   // [ARCHIVE ARC CORNER] Rasio roda dalam busur mobil lama
+#define WALL_CLEARANCE_MS_DEF  200     // Durasi maju clearance lewati bibir sudut sebelum pivot 90° (ms)
+#define WALL_DETECT_MAX_CM     22.0f   // Batas jarak dinding samping dianggap terdeteksi
+#define WALL_LOST_DELTA_CM     8.0f    // Dinding dianggap lepas bila > setpoint + delta
+#define WALL_MIN_SAFE_CM       7.5f    // Batas emergency repel sisi dinding
+#define WALL_GUARD_SAFE_CM     9.0f    // Batas guard sisi lawan (anti-serempet)
+#define WALL_FAILSAFE_BLOCK_CM 10.0f   // Fail-safe balik arah bila sisi tujuan terblokir <10cm
+#define WALL_FAILSAFE_OPEN_CM  22.0f   // Syarat sisi lawan lapang untuk fail-safe balik arah
+#define WALL_EMERGENCY_CM      11.5f   // Batas depan darurat di mode Wall
+#define CLEARANCE_WALL_MS      WALL_CLEARANCE_MS_DEF
+#define DURASI_BELOK_WALL_DEF  680     // Batas durasi belok busur sudut (anti-muter)
+#define WALL_LOOP_MS           25
 
-#define US_MS                 35
-#define US_TIMEOUT_DEPAN      3500UL
-#define US_TIMEOUT_WALL       4500UL
+// [ARCHIVE STATIC WALL] Konstanta manuver trapesium statis (dipertahankan untuk arsip)
+#define AVOID_OUT_MS_DEF       680
+#define AVOID_PASS_MS_DEF      1350
+#define WALL_SUDUT1_DEF        90.0f
+#define WALL_SUDUT2_DEF        90.0f
+#define WALL_SUDUT3_DEF        90.0f
+
+#define US_MS                  35
+#define US_TIMEOUT_DEPAN       3500UL
+#define US_TIMEOUT_WALL        4200UL
+#define US_CROSSTALK_US        2500    // Jeda akustik antar ping HC-SR04 (us)
 
 // ---------- Parameter Misi Tanda Khusus (Garis Hitam Tidur -> Maju x, Mundur y, Cari Pelan) ----------
 #define PUSH_KOTAK_MS_DEF     120

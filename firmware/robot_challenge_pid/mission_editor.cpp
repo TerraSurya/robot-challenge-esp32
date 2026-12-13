@@ -68,19 +68,13 @@ void mulaiFase(unsigned long now) {
     case Ikuti: pindahState(ST_IKUTI_GARIS, now); break;
     case Cari: pindahState(ST_CARI_GARIS, now); break;
     case Wall:
-      arahHindar = l.nilai;
-      avoidLineLeft = false;
-      pindahState(ST_AVOID_TURN_OUT, now);
+      mulaiHindarWallUltrasonik(l.nilai, false, now);
       break;
     case BelokWall:
-      arahHindar = l.nilai <= 3 ? -1 : 1;
-      if (l.nilai % 3 == 1) pindahState(ST_AVOID_TURN_OUT, now);
-      else pindahState(l.nilai % 3 == 2 ? ST_AVOID_TURN_PARALLEL : ST_AVOID_RETURN_DIAG, now);
-      break;
     case BukaWall:
     case LewatiWall:
-      arahHindar = l.nilai;
-      pindahState(l.aksi == BukaWall ? ST_AVOID_OUT_STRAIGHT : ST_AVOID_PASS_PARALLEL, now);
+      // [ARCHIVE STATIC WALL] Sub-langkah statis diarahkan aman ke hindar wall ultrasonik penuh
+      mulaiHindarWallUltrasonik((l.aksi == BelokWall) ? (l.nilai <= 3 ? -1 : 1) : l.nilai, false, now);
       break;
     case Maju: pindahState(ST_PUSH_KOTAK, now); break;
     case Mundur: pindahState(ST_TANDA_MUNDUR, now); break;
@@ -155,7 +149,9 @@ void jalankanRancanganMisi(unsigned long now) {
   }
   if ((l.aksi == Ikuti || l.aksi == Maju || l.aksi == Cari) && now - sampelTerakhir >= US_MS) {
     sampelTerakhir = now;
-    updateSensorWall();
+    // Saat bukan mode Wall, hanya baca US Depan agar nol overhead sensor samping
+    distDepan = bacaJarakEMA(TRIG_DEPAN, ECHO_DEPAN, lastValidDepan, US_TIMEOUT_DEPAN);
+    lastValidDepan = (distDepan < 75.0f) ? distDepan : 999.0f;
     if (wallTerlaluDekat(jarakDekat)) {
       selesai(now, "Misi dihentikan: Wall terlalu dekat.");
       return;
@@ -200,18 +196,14 @@ void jalankanRancanganMisi(unsigned long now) {
       }
       case Cari: lanjut = stateMisi == ST_IKUTI_GARIS; break;
       case Wall:
+      case BelokWall:
+      case BukaWall:
+      case LewatiWall:
         lanjut = stateMisi == ST_IKUTI_GARIS;
         gagal = stateMisi == ST_CARI_GARIS;
         break;
-      case BelokWall:
-        if (l.nilai % 3 == 1) lanjut = stateMisi == ST_AVOID_OUT_STRAIGHT;
-        else if (l.nilai % 3 == 2) lanjut = stateMisi == ST_AVOID_PASS_PARALLEL;
-        else lanjut = elapsed >= msSudutWall(wallSudut3, -arahHindar);
-        break;
       case Maju: lanjut = stateMisi != ST_PUSH_KOTAK; break;
       case Mundur: lanjut = stateMisi != ST_TANDA_MUNDUR; break;
-      case BukaWall: lanjut = stateMisi == ST_AVOID_TURN_PARALLEL; break;
-      case LewatiWall: lanjut = stateMisi != ST_AVOID_PASS_PARALLEL; break;
     }
   }
   if (gagal && !l.gagal) {

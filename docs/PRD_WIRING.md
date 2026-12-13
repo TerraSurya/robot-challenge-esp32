@@ -5,20 +5,20 @@ Berdasarkan implementasi firmware modular pada `firmware/robot_challenge_pid/rob
 ---
 
 ## 1. Ringkasan Sistem (Hardware Overview)
-Sistem ini adalah robot *Hybrid Line Follower & Wall Follower* berbasis **ESP32 DevKit V1 (30-pin)** dengan penggerak diferensial menggunakan **Driver Motor L298N**, navigasi garis menggunakan **3x Line Sensor Analog (ADC1)**, dan deteksi/susur obstacle 30 cm menggunakan **2x Sensor Ultrasonik HC-SR04** (Depan & Kiri).
+Sistem ini adalah robot *Hybrid Line Follower & Wall Follower* berbasis **ESP32 DevKit V1 (30-pin)** dengan penggerak diferensial menggunakan **Driver Motor L298N**, navigasi garis menggunakan **3x Line Sensor Analog (ADC1)**, dan deteksi/susur obstacle 30 cm menggunakan **3x Sensor Ultrasonik HC-SR04** (**Depan, Kiri, dan Kanan**).
 
 ### Daftar Komponen Utama (Bill of Materials - Wiring)
 1. **Mikrokontroler:** ESP32 DevKit V1 (30-Pin)
 2. **Driver Motor:** Modul L298N Dual H-Bridge
 3. **Aktuator:** 2x Motor DC Gearbox (Kiri & Kanan) + Roda + *Caster Wheel*
 4. **Sensor Garis:** 3x Sensor Garis IR Analog (misal TCRT5000 Analog / QTR-3A — Kiri, Tengah, Kanan)
-5. **Sensor Jarak:** 2x Sensor Ultrasonik HC-SR04 (Posisi **Depan** & **Kiri**)
+5. **Sensor Jarak:** 3x Sensor Ultrasonik HC-SR04 (Posisi **Depan**, **Kiri**, & **Kanan**)
 6. **Bumper Depan (Mekanis):** Penampang rata/pendorong kotak di bagian depan bawah sasis
 7. **Catu Daya (Power Supply):** Baterai Li-Ion / Li-Po (7.4V – 12V, disarankan 2S 7.4V atau 3S 11.1V) + Saklar Utama
 8. **Komponen Proteksi & Stabilitas (Disarankan):**
-   - 2x Rangkaian Pembagi Tegangan (*Voltage Divider*: Resistor 1kΩ & 2kΩ) untuk pin `ECHO` kedua sensor HC-SR04 (konversi 5V ke 3.3V).
-   - 1x Kapasitor Elektrolit 470µF – 1000µF (16V/25V) pada jalur `5V` dan `GND` dekat ESP32.
-   - 2x Kapasitor Keramik 100nF (0.1µF) pada terminal masing-masing Motor DC.
+   - **3x Rangkaian Pembagi Tegangan** (*Voltage Divider*: Resistor `1kΩ` & `2kΩ`) untuk pin `ECHO` ketiga sensor HC-SR04 (`GPIO 18, 21, 23` — konversi `5V` ke `3.3V`).
+   - 1x Kapasitor Elektrolit `470µF – 1000µF` (`16V/25V`) pada jalur `5V` dan `GND` dekat ESP32.
+   - 2x Kapasitor Keramik `100nF` (`0.1µF`) pada terminal masing-masing Motor DC.
 
 ---
 
@@ -51,11 +51,13 @@ flowchart LR
             GPIO35["GPIO 35 (LINE_KANAN_A0)"]
         end
 
-        subgraph P_US["Pin 2x Sensor Ultrasonik"]
+        subgraph P_US["Pin 3x Sensor Ultrasonik (Deret Kanan ESP32)"]
             GPIO5["GPIO 5 (TRIG_DEPAN)"]
             GPIO18["GPIO 18 (ECHO_DEPAN)"]
             GPIO19["GPIO 19 (TRIG_KIRI)"]
             GPIO21["GPIO 21 (ECHO_KIRI)"]
+            GPIO22["GPIO 22 (TRIG_KANAN)"]
+            GPIO23["GPIO 23 (ECHO_KANAN)"]
         end
     end
 
@@ -84,9 +86,10 @@ flowchart LR
         LS_R["Line Sensor Kanan (AO)"]
     end
 
-    subgraph SENSORS["2x Sensor HC-SR04"]
+    subgraph SENSORS["3x Sensor HC-SR04"]
         US_D["HC-SR04 Depan"]
         US_L["HC-SR04 Kiri"]
+        US_R["HC-SR04 Kanan"]
     end
 
     %% Power Routing
@@ -94,7 +97,7 @@ flowchart LR
     BAT_GND --> L_GND
     BAT_GND --> EGND
     L_5V --> VIN
-    L_5V --> US_D & US_L
+    L_5V --> US_D & US_L & US_R
     V33 --> LS_L & LS_C & LS_R
 
     %% Motor Control Routing
@@ -113,11 +116,13 @@ flowchart LR
     LS_C --> GPIO34
     LS_R --> GPIO35
 
-    %% Ultrasonic Routing
+    %% Ultrasonic Routing (Pin ECHO lewat Voltage Divider 1k + 2k Ohm)
     GPIO5 --> US_D
     US_D --> GPIO18
     GPIO19 --> US_L
     US_L --> GPIO21
+    GPIO22 --> US_R
+    US_R --> GPIO23
 ```
 
 ---
@@ -169,21 +174,28 @@ flowchart LR
 
 ---
 
-### D. Wiring ESP32 ke 2x Sensor Ultrasonik HC-SR04 (Depan & Kiri)
-Kedua sensor ultrasonik ditempatkan di **Depan** dan **Kiri**:
-* **US Depan:** Mendeteksi **Wall/Obstacle Merah 30 cm** (`batasDepanWall = 18.0 cm`) untuk memicu manuver belok kanan awal.
-* **US Kiri:** Menjaga jarak stabil ke sisi Wall Merah 30 cm menggunakan **PID Wall Follower** (`setpointWall = 12.0 cm`), baik saat melewati sisi atas obstacle (Rute Biru berangkat) maupun sisi bawah obstacle (Rute Merah pulang).
+### D. Wiring ESP32 ke 3x Sensor Ultrasonik HC-SR04 (Depan, Kiri, & Kanan)
+Ketiga sensor ultrasonik ditempatkan di **Depan**, **Kiri**, dan **Kanan** menggunakan deret pin sisi kanan ESP32 yang berurutan fisik (tanpa kabel menyilang dan bebas konflik boot/UART/ADC):
+* **US Depan (`5/18`):** Aktif saat Line Follower untuk mendeteksi **Wall/Obstacle Merah 30×30 cm** (`batasDepanWall = 20.0 cm`) serta menjadi prioritas keselamatan #1 di mode Wall.
+* **US Kiri (`19/21`):** Aktif **khusus saat Mode Wall** — menjadi sensor utama PID susur dinding saat **Pulang** (hindar ke kanan → dinding di kiri) dan sebagai *guard* anti-serempet saat berangkat.
+* **US Kanan (`22/23`):** Aktif **khusus saat Mode Wall** — menjadi sensor utama PID susur dinding saat **Berangkat** (hindar ke kiri → dinding di kanan) dan sebagai *guard* anti-serempet saat pulang.
 
-| Posisi Sensor | Pin HC-SR04 | Pin ESP32 | Jenis Sinyal | Referensi Kode (`robot_challenge_pid.ino`) |
+| Posisi Sensor | Pin HC-SR04 | Pin ESP32 | Jenis Sinyal | Referensi Kode (`config.h`) |
 | :--- | :---: | :---: | :---: | :--- |
 | **Sensor Depan** | `VCC` | `5V / VIN` | Power 5V | Wajib 5V agar pantulan ultrasonik stabil |
-| | `TRIG` | `GPIO 5` | Digital Output | `#define TRIG_DEPAN 5` |
-| | `ECHO` | `GPIO 18` | Digital Input | `#define ECHO_DEPAN 18` |
+| | `TRIG` | `GPIO 5` (`D5`) | Digital Output | `#define TRIG_DEPAN 5` |
+| | `ECHO` | `GPIO 18` (`D18`) | Digital Input (via 1kΩ/2kΩ) | `#define ECHO_DEPAN 18` |
 | | `GND` | `GND` | Ground | Common Ground |
-| **Sensor Kiri** | `VCC` | `5V / VIN` | Power 5V | Sensor utama Wall Following PID obstacle 30cm |
-| | `TRIG` | `GPIO 19` | Digital Output | `#define TRIG_KIRI 19` |
-| | `ECHO` | `GPIO 21` | Digital Input | `#define ECHO_KIRI 21` |
+| **Sensor Kiri** | `VCC` | `5V / VIN` | Power 5V | Sensor PID Wall (Pulang) + Guard (Berangkat) |
+| | `TRIG` | `GPIO 19` (`D19`) | Digital Output | `#define TRIG_KIRI 19` |
+| | `ECHO` | `GPIO 21` (`D21`) | Digital Input (via 1kΩ/2kΩ) | `#define ECHO_KIRI 21` |
 | | `GND` | `GND` | Ground | Common Ground |
+| **Sensor Kanan** | `VCC` | `5V / VIN` | Power 5V | Sensor PID Wall (Berangkat) + Guard (Pulang) |
+| | `TRIG` | `GPIO 22` (`D22`) | Digital Output | `#define TRIG_KANAN 22` |
+| | `ECHO` | `GPIO 23` (`D23`) | Digital Input (via 1kΩ/2kΩ) | `#define ECHO_KANAN 23` |
+| | `GND` | `GND` | Ground | Common Ground |
+
+*(Urutan fisik deret kanan ESP32 30-pin dari atas ke bawah: `D23 (ECHO_KANAN)` → `D22 (TRIG_KANAN)` → lewati `TX0/RX0` → `D21 (ECHO_KIRI)` → `D19 (TRIG_KIRI)` → `D18 (ECHO_DEPAN)` → `D5 (TRIG_DEPAN)`).*
 
 ---
 
@@ -193,30 +205,30 @@ Kedua sensor ultrasonik ditempatkan di **Depan** dan **Kiri**:
 | :--- | :--- | :---: | :--- |
 | **Baterai (+)** | Saklar Utama -> Terminal `12V / VMS` L298N | 7.4V – 12V | Jangan melebihi 12V agar regulator 5V L298N tidak panas berlebih |
 | **Baterai (-)** | Terminal `GND` L298N & Pin `GND` ESP32 | 0V (GND) | **Wajib Common Ground** (seluruh GND menyatu) |
-| **Terminal `5V` L298N** | Pin `VIN` (atau `5V`) ESP32 & `VCC` 2x HC-SR04 | 5.0V | *Jumper* regulator `5V_EN` pada L298N harus **terpasang** |
+| **Terminal `5V` L298N** | Pin `VIN` (atau `5V`) ESP32 & `VCC` **3x HC-SR04** | 5.0V | *Jumper* regulator `5V_EN` pada L298N harus **terpasang** (~45 mA total untuk 3x HC-SR04) |
 | **Pin `3V3` ESP32** | Pin `VCC` pada 3x Modul Line Sensor Analog | 3.3V | Menjaga sinyal `AO` tetap di rentang `0 – 3.3V` sesuai ADC ESP32 |
 
 ---
 
 ## 4. Persyaratan Elektrikal & Tata Letak Mekanis (Challenge Specific)
 
-### 1. Tinggi Pemasangan Sensor Ultrasonik vs Kotak Objek
+### 1. Tinggi Pemasangan 3 Sensor Ultrasonik vs Kotak Objek
 * **US Depan (`GPIO 5/18`)** dipasang menghadap lurus ke depan ($0^\circ$) pada ketinggian **di atas tinggi kotak yang didorong**, namun **lebih rendah dari tinggi Wall Merah 30 cm**.
-* Dengan posisi ini, saat robot mendorong Kotak 1 dan Kotak 2 di jalur garis, `US Depan` tidak terhalang kotak (tetap lurus mendorong kotak dengan Line PID), tetapi langsung mendeteksi Wall Merah 30 cm untuk menghindar.
-* **US Kiri (`GPIO 19/21`)** dipasang di sisi kiri depan menghadap tegak lurus ke kiri ($90^\circ$) atau serong sedikit ke depan ($\approx 5^\circ$).
+* Dengan posisi ini, saat robot mendorong kotak di jalur garis, `US Depan` tidak terhalang kotak, tetapi langsung mendeteksi Wall Merah 30 cm untuk menghindar.
+* **US Kiri (`GPIO 19/21`)** dan **US Kanan (`GPIO 22/23`)** dipasang simetris di sisi kiri & kanan depan-tengah sasis (agak di depan poros roda, sejajar tinggi dengan `US Depan`), menghadap tegak lurus ($90^\circ$) ke sisi luar. Posisi di depan poros roda mempercepat respons PID dinding dan deteksi sudut kotak.
 
 ### 2. Jarak & Kerapatan 3x Line Sensor Analog
 * Pasang ketiga sensor menghadap ke bawah di bagian depan bawah sasis (di belakang sedikit dari bumper pendorong kotak) dengan ketinggian ideal **3 mm – 6 mm** dari permukaan lantai arena.
 * Jarak antar sensor (Kiri – Tengah – Kanan): sesuaikan sekitar **1.2 cm – 1.8 cm** per sensor (sedikit lebih lebar dari tebal lakban garis hitam, namun ketiganya pasti terkena hitam bersamaan saat melintasi **palang hitam tegak lurus `|`** di depan kotak).
 
-### 3. Proteksi Tegangan Pin ECHO HC-SR04 (5V ke 3.3V)
-* Gunakan *voltage divider* pada jalur `ECHO_DEPAN` (`GPIO 18`) dan `ECHO_KIRI` (`GPIO 21`):
+### 3. Proteksi Tegangan Pin ECHO 3x HC-SR04 (5V ke 3.3V)
+* Gunakan *voltage divider* pada ketiga jalur `ECHO_DEPAN` (`GPIO 18`), `ECHO_KIRI` (`GPIO 21`), dan `ECHO_KANAN` (`GPIO 23`):
   ```text
-  [Pin ECHO HC-SR04] --- [Resistor 1kΩ] ---+--- [Pin GPIO ESP32 (18 / 21)]
-                                           |
-                                    [Resistor 2kΩ]
-                                           |
-                                         [GND]
+  [Pin ECHO HC-SR04 (5V)] --- [Resistor 1kΩ] ---+--- [Pin GPIO ESP32 (18 / 21 / 23)]
+                                                |
+                                         [Resistor 2kΩ]
+                                                |
+                                              [GND]
   ```
 
 ---
