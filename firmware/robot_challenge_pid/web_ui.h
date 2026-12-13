@@ -415,6 +415,20 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <div class="sub" id="wallCorrectionStatus" role="status"></div>
       </section>
 
+      <section class="msec" style="margin-top:10px" aria-labelledby="powerTitle">
+        <h3 class="lbl" id="powerTitle" style="margin:0">Cek tenaga</h3>
+        <p class="sub">Tekan Run di Kecepatan Manuver Hindar 3 kali. Catat jarak tiap uji 1 detik penuh. Abaikan uji yang dihentikan lebih awal.</p>
+        <p class="sub">Saat baterai penuh, simpan median sebagai acuan robot ini di browser. Ulangi dengan lantai, beban, PWM, balans dan batas minimum roda yang sama.</p>
+        <div class="mission-grid" id="powerTrials" style="grid-template-columns:repeat(3,minmax(0,1fr))">
+          <label>1 (cm)<input type="number" step="any" inputmode="decimal" disabled></label>
+          <label>2 (cm)<input type="number" step="any" inputmode="decimal" disabled></label>
+          <label>3 (cm)<input type="number" step="any" inputmode="decimal" disabled></label>
+        </div>
+        <p class="sub" id="powerStatus" role="status">Memuat setelan…</p>
+        <button class="btn" id="powerSave" disabled>Simpan acuan penuh</button>
+        <p class="sub">Peringatan jika median turun ≥15%. Slip dan gesekan juga berpengaruh. Ini perkiraan performa, bukan voltmeter. PWM tidak berubah otomatis.</p>
+      </section>
+
       <div class="row" style="margin-top:8px">
         <label class="lbl" for="mdl">Skala Putar Kiri (ms/°)</label>
         <div class="step"><button onclick="step('mdl',-0.1)">-</button><span class="mono" id="l_mdl">4.44</span><button onclick="step('mdl',0.1)">+</button><button class="btn" onclick="cmd('uji_ang90')" aria-label="Uji putar 90 derajat">Uji 90°</button></div>
@@ -895,6 +909,90 @@ function sameWallConfig(a,b){
   return a?.session && a.session===b?.session && a.rev===b.rev;
 }
 
+const powerInputs=[...document.querySelectorAll('#powerTrials input')];
+const powerSave=document.getElementById('powerSave');
+const powerStatus=document.getElementById('powerStatus');
+const powerKeys=['wspd','bal','mkf','minL','minR'];
+const median=values=>[...values].sort((a,b)=>a-b)[1];
+let powerConfig=null;
+let replacePower=null;
+
+function resetPower(c){
+  if(c && sameWallConfig(powerConfig,c) && powerConfig.robot===c.robot &&
+     powerKeys.every(k=>powerConfig[k]===c[k]))return;
+  powerConfig=c?.robot && c.session && c.rev && powerKeys.every(k=>Number.isFinite(c[k]))?c:null;
+  for(const input of powerInputs){
+    input.value='';
+    input.disabled=!powerConfig;
+  }
+  renderPower();
+}
+
+function renderPower(save=false){
+  powerSave.disabled=true;
+  const confirmed=replacePower;
+  replacePower=null;
+  const c=powerConfig;
+  if(!c){
+    powerStatus.textContent='Menunggu setelan robot. Ulangi pengukuran setelah setelan atau sesi berubah.';
+    return;
+  }
+  const key='wall.power.v1.'+c.robot;
+  let raw,base;
+  try{
+    raw=localStorage.getItem(key);
+  }catch(e){
+    powerStatus.textContent='Penyimpanan browser terblokir.';
+    return;
+  }
+  try{base=JSON.parse(raw);}catch(e){base=null;}
+  powerSave.textContent=raw===null?'Simpan acuan penuh':'Ganti acuan penuh';
+  const valid=Number.isFinite(base?.cm) && base.cm>0 && powerKeys.every(k=>Number.isFinite(base[k]));
+  const match=valid && powerKeys.every(k=>base[k]===c[k]);
+  const info=raw===null?'Belum ada acuan.':!valid?'Acuan rusak.':match?'Acuan '+base.cm+' cm.':
+    'Setelan berbeda. Acuan memakai PWM '+base.wspd+', balans '+base.bal+', faktor '+base.mkf+', minimum kiri/kanan '+base.minL+'/'+base.minR+'.';
+  const values=powerInputs.map(input=>input.valueAsNumber);
+  if(!values.every(v=>Number.isFinite(v) && v>0)){
+    powerStatus.textContent=info+' Isi tiga jarak positif.';
+    return;
+  }
+  const cm=median(values);
+  if((Math.max(...values)-Math.min(...values))/cm>0.15+Number.EPSILON){
+    powerStatus.textContent='Selisih terjauh dan terdekat melebihi 15% median. Ulangi tiga uji.';
+    return;
+  }
+  powerSave.disabled=false;
+  if(save){
+    if(valid && confirmed!==raw){
+      replacePower=raw;
+      powerSave.textContent='Timpa acuan dengan '+cm+' cm';
+      powerStatus.textContent='Baterai penuh? Tekan lagi untuk mengganti acuan '+base.cm+' cm.';
+      return;
+    }
+    const {wspd,bal,mkf,minL,minR}=c;
+    try{
+      localStorage.setItem(key,JSON.stringify({cm,wspd,bal,mkf,minL,minR}));
+      for(const input of powerInputs)input.value='';
+      powerSave.textContent='Ganti acuan penuh';
+      powerSave.disabled=true;
+      powerStatus.textContent='Acuan '+cm+' cm tersimpan. Masukkan tiga hasil baru untuk membandingkan.';
+    }catch(e){
+      powerStatus.textContent='Gagal menyimpan acuan. Periksa penyimpanan browser.';
+    }
+    return;
+  }
+  powerStatus.textContent='Median '+cm+' cm. '+info;
+  if(match){
+    const pct=Number(((cm/base.cm-1)*100).toFixed(2));
+    const sign=pct<0?'−':pct>0?'+':'';
+    powerStatus.textContent+=' Jarak '+sign+Math.abs(pct)+'%.';
+    if(cm/base.cm<=0.85+Number.EPSILON)
+      powerStatus.textContent+=' Performa turun. Cek roda dan lantai. Jika sama, periksa atau cas baterai.';
+  }
+}
+for(const input of powerInputs)input.addEventListener('input',()=>renderPower());
+powerSave.addEventListener('click',()=>renderPower(true));
+
 function setWallMeasurement(command,dir,run,config){
   if(!wallTests[command] || !run || !config?.session)return;
   wallMeasurement={command,dir,run,config,done:false};
@@ -911,6 +1009,7 @@ function clearWallMeasurement(message){
 }
 
 function observeWallStatus(d){
+  if(powerConfig && d.rev && !sameWallConfig(powerConfig,d))resetPower(null);
   if(wallMeasurement){
     if(!sameWallConfig(wallMeasurement.config,d) || wallMeasurement.run!==d.wallRun){
       clearWallMeasurement('Setelan, sesi, atau uji berubah. Ulangi Run.');
@@ -993,6 +1092,7 @@ async function writeWallCorrection(action){
     params.set('v',s.next);
   }else if(!c.wallUndo)return;
   writingWallCorrection=true;
+  resetPower(null);
   busyReq=true;
   ++configRequestVersion;
   const status=document.getElementById('wallCorrectionStatus');
@@ -1119,6 +1219,7 @@ async function loadConfig(){
     if(version!==configRequestVersion || pendingSettings.size || settingsRequest) return;
     curRev=c.rev;
     currentConfig=c;
+    resetPower(c);
     if(wallMeasurement && !sameWallConfig(wallMeasurement.config,c))
       clearWallMeasurement('Setelan atau sesi robot berubah. Ulangi Run.');
     if(c.session){
@@ -1195,6 +1296,7 @@ function step(k,d){
 function sp(k,v){
   const lb=document.getElementById('l_'+k); if(lb)lb.textContent=v;
   pendingSettings.set(k,v);
+  resetPower(null);
   clearWallMeasurement('Setelan diubah. Ulangi Run.');
   renderWallCorrection();
   clearTimeout(slTmr);
