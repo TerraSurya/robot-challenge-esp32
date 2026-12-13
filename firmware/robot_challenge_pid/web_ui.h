@@ -60,6 +60,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   .btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
   .btn.wrn{background:var(--wn);border-color:var(--wn);color:#111;font-weight:700}
   .btn.no{border-color:#7f1d1d;color:#fca5a5}
+  input[type=number],select{min-width:0;min-height:36px;padding:7px 8px;border:1px solid var(--bd);border-radius:7px;background:var(--sf2);color:var(--tx);color-scheme:dark}
   .wiz{display:grid;grid-template-columns:1fr 1fr;gap:7px}
   .chk{display:flex;align-items:flex-start;gap:8px;font-size:12px;margin-top:8px;cursor:pointer;line-height:1.35}
   .actbar{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
@@ -81,6 +82,13 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   .msec{background:var(--bg);border:1px solid var(--bd);border-radius:9px;padding:9px 11px}
   .msec b{color:var(--tx)}
   .hd{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0}
+  .hd>div:first-child{min-width:0;flex:1}
+  .hd .title{flex-wrap:wrap}
+  .hd>div:last-child{flex-shrink:0}
+  .row>.lbl{min-width:0;flex:1}
+  .step{flex-shrink:0;gap:4px}
+  .step .btn{width:auto;padding:0 6px;font-size:11px;white-space:nowrap}
+  .step .run-test{padding:0 6px;font-size:11px}
   .mission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
   .mission-grid[hidden]{display:none}
   .mission-grid label{display:grid;gap:4px}
@@ -92,6 +100,14 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   .mission-actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
   .run-table{width:100%;border-collapse:collapse;text-align:left}
   .run-table td,.run-table th{padding:6px;border-bottom:1px solid var(--bd)}
+  @media(max-width:390px){
+    body{padding:8px}
+    .hd{gap:5px;align-items:flex-start}
+    .hd .title{gap:4px;font-size:13px}
+    .hd>div:last-child{gap:4px!important}
+    .info-btn{width:28px;height:28px}
+    .btn-run{min-width:66px;padding:9px 8px;font-size:12px}
+  }
 </style></head><body><div class="wrap">
 
   <!-- HEADER STATUS & KONEKSI -->
@@ -595,10 +611,12 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
 
 <script>
 let isRun=false, isMan=false, curRev=0, activeProf='', busyReq=false, pollTmr=null, slTmr=null, toastTmr=null;
+let activeTab=8, pollInFlight=false, pollController=null, pollResumeImmediate=false;
+let historyLastLoad=0, lastHistoryRun=null;
 let manualWanted=null, manualSent=null, manualBusy=false, activePad=null;
 let commandVersion=0, commandRequest=null, motionPending=false;
 const pendingSettings=new Map();
-let settingsRequest=null, configRequestVersion=0;
+let settingsRequest=null, settingsRefreshRequest=null, configRequestVersion=0;
 let currentConfig=null, statusConfigLoad=null, wallMeasurement=null, writingWallCorrection=false;
 const GUIDES={
   1:[
@@ -633,6 +651,8 @@ function showToast(txt, ok=true){
 }
 
 function tab(n){
+  const previous=activeTab;
+  activeTab=n;
   const kelompok=n===8?'Control':n===5?'Mission':n===4||n===6?'Profiles':'Tuning';
   for(const menu of ['Control','Tuning','Mission','Profiles']){
     const el=document.getElementById('nav'+menu);
@@ -652,6 +672,7 @@ function tab(n){
   if(n===5 && !missionLoaded && !missionEdited) loadMission();
   if(n===6) loadRunHistory();
   if(n===7) loadAdvanced();
+  if(previous!==n) schedulePoll(0);
 }
 
 function wallFields(fase){
@@ -802,8 +823,9 @@ async function applyMission(){
 
 let historyLoading=false;
 async function loadRunHistory(){
-  if(historyLoading)return;
+  if(historyLoading || document.hidden || activeTab!==6)return;
   historyLoading=true;
+  historyLastLoad=Date.now();
   try{
     const d=await fetchJSON('/run-history',{},1500);
     document.getElementById('runResult').textContent=d.run?'Run berlangsung':d.result||'Belum ada Run.';
@@ -820,8 +842,14 @@ async function loadRunHistory(){
 async function fetchJSON(url, opts={}, timeoutMs=1500, retries=0){
   const ac=new AbortController();
   const tid=setTimeout(()=>ac.abort(), timeoutMs);
+  const externalSignal=opts.signal;
+  const requestOpts={...opts};
+  delete requestOpts.signal;
+  const abortFromCaller=()=>ac.abort();
+  if(externalSignal?.aborted)ac.abort();
+  else externalSignal?.addEventListener('abort',abortFromCaller,{once:true});
   try{
-    const r=await fetch(url, {...opts, signal:ac.signal, cache:'no-store'});
+    const r=await fetch(url, {...requestOpts, signal:ac.signal, cache:'no-store'});
     clearTimeout(tid);
     if(!r.ok) throw new Error('HTTP '+r.status);
     return await r.json();
@@ -829,6 +857,8 @@ async function fetchJSON(url, opts={}, timeoutMs=1500, retries=0){
     clearTimeout(tid);
     if(retries>0) return fetchJSON(url, opts, timeoutMs, retries-1);
     throw e;
+  }finally{
+    externalSignal?.removeEventListener('abort',abortFromCaller);
   }
 }
 
@@ -1276,27 +1306,60 @@ async function loadConfig(){
   }catch(e){}
 }
 
+function pollInterval(){
+  return isRun||isMan||motionPending||activePad||manualWanted||activeTab===8?320:1200;
+}
+
+function schedulePoll(delay=pollInterval()){
+  clearTimeout(pollTmr);
+  pollTmr=null;
+  if(document.hidden)return;
+  if(pollInFlight){if(delay===0)pollResumeImmediate=true;return;}
+  pollResumeImmediate=false;
+  pollTmr=setTimeout(()=>{pollTmr=null;pollLoop();},delay);
+}
+
 async function pollLoop(){
-  if(!busyReq){
-    const t0=Date.now();
-    const version=commandVersion;
-    try{
-      const d=await fetchJSON('/status',{},1500,0);
-      if(version===commandVersion && !busyReq){
-        const lat=Math.max(1,Date.now()-t0);
-        const sig=document.getElementById('bSig');
-        sig.textContent=(d.rssi?d.rssi+'dBm · ':'')+lat+'ms';
-        sig.style.color=(lat>450)?'var(--wn)':'var(--ok)';
-        applyStatus(d);
-        const historyPanel=document.getElementById('pn6');
-        if(historyPanel&&!historyPanel.classList.contains('hide')) loadRunHistory();
+  if(document.hidden || pollInFlight)return;
+  pollInFlight=true;
+  const controller=new AbortController();
+  pollController=controller;
+  try{
+    if(!busyReq){
+      const t0=Date.now();
+      const version=commandVersion;
+      try{
+        const d=await fetchJSON('/status',{signal:controller.signal},1500,0);
+        if(version===commandVersion && !busyReq && !document.hidden){
+          const lat=Math.max(1,Date.now()-t0);
+          const sig=document.getElementById('bSig');
+          sig.textContent=(d.rssi?d.rssi+'dBm · ':'')+lat+'ms';
+          sig.style.color=(lat>450)?'var(--wn)':'var(--ok)';
+          const moving=!!d.run||!!d.man;
+          applyStatus(d);
+          if(activeTab===6){
+            if(lastHistoryRun===null)lastHistoryRun=moving;
+            else if(lastHistoryRun && !moving)loadRunHistory();
+            if(moving && Date.now()-historyLastLoad>=2400)loadRunHistory();
+            lastHistoryRun=moving;
+          }
+        }
+      }catch(e){
+        if(!document.hidden && !controller.signal.aborted){
+          document.getElementById('bSig').textContent='Belum terkonfirmasi';
+          document.getElementById('bSig').style.color='var(--no)';
+        }
       }
-    }catch(e){
-      document.getElementById('bSig').textContent='Belum terkonfirmasi';
-      document.getElementById('bSig').style.color='var(--no)';
+    }
+  }finally{
+    if(pollController===controller)pollController=null;
+    pollInFlight=false;
+    if(!document.hidden){
+      const resume=pollResumeImmediate;
+      pollResumeImmediate=false;
+      schedulePoll(resume?0:pollInterval());
     }
   }
-  pollTmr=setTimeout(pollLoop, 320);
 }
 
 function step(k,d){
@@ -1321,19 +1384,24 @@ function sp(k,v){
 async function flushSettings(){
   clearTimeout(slTmr);
   if(!settingsRequest && pendingSettings.size){
-    settingsRequest=(async()=>{
+    const request=(async()=>{
       while(pendingSettings.size){
         const [k,v]=pendingSettings.entries().next().value;
         const res=await fetchJSON('/set?k='+encodeURIComponent(k)+'&v='+encodeURIComponent(v),{method:'POST'},1800,1);
         if(pendingSettings.get(k)===v) pendingSettings.delete(k);
         curRev=res.rev||curRev;
       }
-    })().finally(()=>{
-      settingsRequest=null;
-      loadConfig();
-    });
+    })();
+    settingsRequest=request;
   }
-  await settingsRequest;
+  const request=settingsRequest;
+  if(!request){if(settingsRefreshRequest)await settingsRefreshRequest;return;}
+  try{await request;}
+  finally{if(settingsRequest===request)settingsRequest=null;}
+  if(pendingSettings.size)return flushSettings();
+  if(!settingsRefreshRequest)
+    settingsRefreshRequest=loadConfig().finally(()=>{settingsRefreshRequest=null;});
+  await settingsRefreshRequest;
 }
 
 function toggleRun(){
@@ -1447,7 +1515,18 @@ function stopManual(){
 
 setInterval(sendManual,180);
 window.addEventListener('blur',releasePad);
-document.addEventListener('visibilitychange',()=>{if(document.hidden) releasePad();});
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    clearTimeout(pollTmr);
+    pollTmr=null;
+    pollResumeImmediate=false;
+    pollController?.abort();
+    releasePad();
+  }else{
+    pollResumeImmediate=true;
+    schedulePoll(0);
+  }
+});
 document.querySelectorAll('.gbtn').forEach(b=>{
   const action=b.dataset.m;
   if(action==='stop'){
