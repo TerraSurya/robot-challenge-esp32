@@ -18,6 +18,8 @@ static uint8_t sampelWall;
 static bool menungguHitam;
 static bool waktuHitamAktif;
 static bool sudahDiAtasGaris;
+static bool sedangRemUji;
+static unsigned long remMulaiUji;
 
 bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   const bool ujiHitam = (uji == UjiTuning::TigaSensorMundur || uji == UjiTuning::TigaSensorPutar);
@@ -32,9 +34,13 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   menungguHitam = ujiHitam;
   waktuHitamAktif = false;
   sudahDiAtasGaris = false;
+  sedangRemUji = false;
+  remMulaiUji = 0;
   gerakMulai = now;
   sensorWallTerakhir = now - US_MS;
   sampelWall = 0;
+  lastValidDepan = 999.0f;
+  distDepan = 999.0f;
   stopR();
   mulaiMotorWallMaju(now);
 
@@ -50,6 +56,7 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
     case UjiTuning::WallJarak:       break;
     case UjiTuning::CariJalur:      durasiUji = 3000; break;
     case UjiTuning::SensorFinish:   durasiUji = SIAGA_MAKS_MS; break;
+    case UjiTuning::WallPutar90:     durasiUji = msSudut(90.0f, arahUji); break;
   }
 
   robotAktif = true;
@@ -128,6 +135,15 @@ void jalankanUjiTuning(unsigned long now) {
     setLastMsg("Tiga sensor hitam terdeteksi. Uji gerak (%lu ms).", durasiUji);
   }
 
+  if (sedangRemUji) {
+    remR();
+    if (now - remMulaiUji >= REM_MANUVER_MS) {
+      hentikanRobot(now);
+      setLastMsg("Uji gerak selesai (%lu ms + rem).", durasiUji);
+    }
+    return;
+  }
+
   const bool cekJarak = jenisUji == UjiTuning::WallJarak;
   const bool maju = jenisUji == UjiTuning::WallBuka || jenisUji == UjiTuning::WallLewat ||
                     jenisUji == UjiTuning::WallKecepatan;
@@ -138,10 +154,11 @@ void jalankanUjiTuning(unsigned long now) {
     setLastMsg("Batas PWM minimum motor terlalu tinggi untuk belok Wall halus.");
     return;
   }
-  if ((cekJarak || maju || belokWall) && now - sensorWallTerakhir >= US_MS) {
+  const bool ujiPutar90 = jenisUji == UjiTuning::WallPutar90;
+  if ((cekJarak || maju || belokWall || ujiPutar90) && now - sensorWallTerakhir >= US_MS) {
     sensorWallTerakhir = now;
     updateSensorWall();
-    if (belokWall) {
+    if (belokWall || ujiPutar90) {
       if (wallTerlaluDekat(sampelWall)) {
         hentikanRobot(now);
         setLastMsg("Wall terlalu dekat (%.1f cm). Uji dihentikan.", rawDistDepan);
@@ -150,7 +167,9 @@ void jalankanUjiTuning(unsigned long now) {
     } else if (distDepan <= ambangJarak) {
       sampelWall++;
       if (maju || sampelWall >= 3) {
-        hentikanRobot(now);
+        remR();
+        delay(REM_MANUVER_MS);
+        hentikanRobot(millis());
         setLastMsg("Wall terdeteksi %.1f cm (ambang %.1f cm).", distDepan, ambangJarak);
         return;
       }
@@ -168,8 +187,9 @@ void jalankanUjiTuning(unsigned long now) {
   }
   const unsigned long elapsed = now - gerakMulai;
   if (elapsed >= durasiUji) {
-    hentikanRobot(now);
-    setLastMsg("Uji gerak selesai (%lu ms).", durasiUji);
+    sedangRemUji = true;
+    remMulaiUji = now;
+    remR();
     return;
   }
 

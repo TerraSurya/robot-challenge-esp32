@@ -10,6 +10,7 @@
 #include "tuning_test.h"
 
 static bool          diagKoreksiAktif  = false;
+static bool          remTransisiWall  = false;
 static unsigned long tDiagKoreksiMulai = 0;
 static uint8_t       diagKoreksiCount  = 0;
 static uint8_t       sampelWallDekat   = 0;
@@ -25,6 +26,8 @@ void pindahState(StateMisi next, unsigned long now) {
     tWallLoop = now - WALL_LOOP_MS;
     diagKoreksiCount = 0;
   }
+  remTransisiWall = next == ST_AVOID_TURN_OUT;
+  if (remTransisiWall) remR();
   stateMisi     = next;
   tStateMulai   = now;
   cntWallCorner = 0;
@@ -39,6 +42,12 @@ void pindahState(StateMisi next, unsigned long now) {
     diagKoreksiAktif  = false;
     tDiagKoreksiMulai = 0;
   }
+}
+
+static void pindahStateDenganRemWall(StateMisi next, unsigned long now) {
+  remR();
+  pindahState(next, now);
+  remTransisiWall = true;
 }
 
 void resetMisiPenuh() {
@@ -143,6 +152,17 @@ void jalankanMisi(unsigned long now) {
     }
   }
 
+  if (remTransisiWall) {
+    if (elapsed < REM_MANUVER_MS) {
+      remR();
+      return;
+    }
+    remTransisiWall = false;
+    tStateMulai = now;
+    mulaiMotorWallMaju(now);
+    elapsed = 0;
+  }
+
   switch (stateMisi) {
     case ST_IKUTI_GARIS:
       prosesIkutiGaris(now);
@@ -201,7 +221,7 @@ void jalankanMisi(unsigned long now) {
       statusLabelUI  = (arahKeluar < 0) ? "HINDAR KIRI (KELUAR)" : "HINDAR KANAN (KELUAR)";
       const unsigned long durasi = msSudutWall(wallSudut1, arahKeluar);
       setMotorWallMaju(wallSpeed, arahKeluar, bukaanBelokWall(elapsed, durasi), now);
-      if (elapsed >= durasi) pindahState(ST_AVOID_OUT_STRAIGHT, now);
+      if (elapsed >= durasi) pindahStateDenganRemWall(ST_AVOID_OUT_STRAIGHT, now);
       break;
     }
 
@@ -218,7 +238,7 @@ void jalankanMisi(unsigned long now) {
         }
       } else {
         setMotorWallMaju(wallSpeed, 0, 0.0f, now);
-        if (elapsed >= (unsigned long)avoidOutMs) pindahState(ST_AVOID_TURN_PARALLEL, now);
+        if (elapsed >= (unsigned long)avoidOutMs) pindahStateDenganRemWall(ST_AVOID_TURN_PARALLEL, now);
       }
       break;
     }
@@ -228,7 +248,7 @@ void jalankanMisi(unsigned long now) {
       statusLabelUI  = "SEJAJAR WALL 30CM";
       const unsigned long durasi = msSudutWall(wallSudut2, arahMasuk);
       setMotorWallMaju(wallSpeed, arahMasuk, bukaanBelokWall(elapsed, durasi, 1), now, 1);
-      if (elapsed >= durasi) pindahState(ST_AVOID_PASS_PARALLEL, now);
+      if (elapsed >= durasi) pindahStateDenganRemWall(ST_AVOID_PASS_PARALLEL, now);
       break;
     }
 
@@ -245,9 +265,9 @@ void jalankanMisi(unsigned long now) {
 
       if (elapsed > (unsigned long)(avoidPassMs * 65 / 100) &&
           (g[0] > SISI_ON || g[1] >= TENGAH_ADA || g[2] > SISI_ON)) {
-        pindahState(ST_AVOID_REJOIN_LINE, now);
+        pindahStateDenganRemWall(ST_AVOID_REJOIN_LINE, now);
       } else if (elapsed >= (unsigned long)avoidPassMs) {
-        pindahState(ST_AVOID_RETURN_DIAG, now);
+        pindahStateDenganRemWall(ST_AVOID_RETURN_DIAG, now);
       }
       break;
     }
@@ -264,10 +284,12 @@ void jalankanMisi(unsigned long now) {
         const unsigned long tBelokBalik = msSudutWall(wallSudut3 * 0.5f, arahKeluar);
         if (tKor < tBelokBalik) {
           setMotorWallMaju(wallSpeed, arahKeluar, bukaanBelokWall(tKor, tBelokBalik, 2), now, 2);
+        } else if (tKor < tBelokBalik + REM_MANUVER_MS) {
+          remR();
         } else {
           setMotorWallMaju(wallSpeed, 0, 0.0f, now);
-          if (adaGaris) pindahState(ST_AVOID_REJOIN_LINE, now);
-          else if (tKor >= tBelokBalik + 400) pindahState(ST_AVOID_RETURN_DIAG, now);
+          if (adaGaris) pindahStateDenganRemWall(ST_AVOID_REJOIN_LINE, now);
+          else if (tKor >= tBelokBalik + REM_MANUVER_MS + 400) pindahStateDenganRemWall(ST_AVOID_RETURN_DIAG, now);
         }
         break;
       }
@@ -284,7 +306,7 @@ void jalankanMisi(unsigned long now) {
         diagKoreksiAktif = true;
         tDiagKoreksiMulai = now;
       } else if (adaGaris) {
-        pindahState(ST_AVOID_REJOIN_LINE, now);
+        pindahStateDenganRemWall(ST_AVOID_REJOIN_LINE, now);
       } else if (elapsed - durasi >= 2600UL) {
         arahTerakhir = arahMasuk;
         obstaclePassCount++;

@@ -396,6 +396,17 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <b>💡 Sebaiknya:</b> Standar <b>78</b>. Jaga di kisaran <b>72–88</b> agar durasi `tout` dan `tpas` konsisten.
       </div>
 
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="mdl">Skala Putar Kiri (ms/°)</label>
+        <div class="step"><button onclick="step('mdl',-0.1)">-</button><span class="mono" id="l_mdl">4.44</span><button onclick="step('mdl',0.1)">+</button><button class="btn" onclick="cmd('uji_ang90')" aria-label="Uji putar 90 derajat">Uji 90°</button></div>
+      </div>
+      <input id="mdl" type="range" min="2.50" max="9.00" step="0.05" oninput="sp('mdl',this.value)">
+      <div class="row" style="margin-top:8px">
+        <label class="lbl" for="mdk">Skala Putar Kanan (ms/°)</label>
+        <div class="step"><button onclick="step('mdk',-0.1)">-</button><span class="mono" id="l_mdk">4.44</span><button onclick="step('mdk',0.1)">+</button></div>
+      </div>
+      <input id="mdk" type="range" min="2.50" max="9.00" step="0.05" oninput="sp('mdk',this.value)">
+      <div class="sub">Samakan putaran 90° Kiri &amp; Kanan dengan <b>Uji 90°</b> (ubah arah keluar di atas).</div>
       <div class="wiz" style="margin-top:8px">
         <button class="btn" onclick="cmd('tes_av_l')">🧪 Tes Hindar Kiri (Start)</button>
         <button class="btn" onclick="cmd('tes_av_r')">🧪 Tes Hindar Kanan (Balik)</button>
@@ -426,8 +437,6 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
       <div class="sub"><button class="btn" style="padding:4px 9px;font-size:11px;margin-top:4px" onclick="cmd('tes180')">🧪 Uji Maju (x) → Mundur (y) → Cari Pelan</button></div>
 
       <div style="display:none">
-        <input id="mdk" type="range" min="2.50" max="9.00" step="0.10" oninput="sp('mdk',this.value)">
-        <span id="l_mdk">4.44</span>
         <input type="checkbox" id="bcab" checked onchange="sp('bcab',this.checked?1:0)">
       </div>
       <label class="chk"><input type="checkbox" id="sfin" checked onchange="sp('sfin',this.checked?1:0)"> <span><b>Berhenti otomatis tepat di garis Finish setelah misi selesai</b></span></label>
@@ -932,7 +941,7 @@ async function loadConfig(){
     const c=await fetchJSON('/config',{},2000,1);
     if(version!==configRequestVersion || pendingSettings.size || settingsRequest) return;
     curRev=c.rev;
-    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','ws1','ws2','ws3','wspd','tpush','tmund','mdk'].forEach(k=>{
+    ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','ws1','ws2','ws3','wspd','tpush','tmund','mdk','mdl'].forEach(k=>{
       if(c[k]!==undefined){
         const el=document.getElementById(k); if(el)el.value=c[k];
         const lb=document.getElementById('l_'+k); if(lb)lb.textContent=c[k];

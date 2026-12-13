@@ -32,6 +32,7 @@ void tampilSetelan() {
                 LUAR_TIKUN, DALAM_TIKUN, REM_MS);
   Serial.printf("Wall 30cm    : BatasDepan=%.1fcm | BukaKeluar(tout)=%dms | LewatWall(tpas)=%dms | Speed=%d\n",
                 batasDepanWall, avoidOutMs, avoidPassMs, wallSpeed);
+  Serial.printf("Skala Putar  : Kiri=%.2f | Kanan=%.2f ms/°\n", MS_DER_KIRI, MS_DER_KANAN);
   Serial.printf("Misi Tanda   : Maju(x)=%dms | Mundur(y)=%dms | ModePelan=%.2f (%dms)\n",
                 pushKotakMs, mundurGanjilMs, POWER_PELAN_DEF, CARI_PELAN_MS_DEF);
   Serial.println(F("Shortcut v41 : [Spasi]=Run/Stop | n=Kalib 6d | p=Cek Garis | s=Cek US | f=Cek Profil"));

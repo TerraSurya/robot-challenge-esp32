@@ -77,6 +77,7 @@ bool simpanSemuaKeFlash() {
   ok &= prefs.putInt("rm", REM_MS) > 0;
   ok &= prefs.putFloat("pc", POWER_CARI) > 0;
   ok &= prefs.putFloat("mdk", MS_DER_KANAN) > 0;
+  ok &= prefs.putFloat("mdl", MS_DER_KIRI) > 0;
 
   ok &= prefs.putInt("wspd", wallSpeed) > 0;
   ok &= prefs.putFloat("kpw", KpWall) > 0;
@@ -118,7 +119,8 @@ static bool imporSetelanPerangkat() {
     calB[0] = lama.getInt("b0", calB[0]); calB[1] = lama.getInt("b1", calB[1]); calB[2] = lama.getInt("b2", calB[2]);
     BALANS = lama.getFloat("bal", BALANS_DEFAULT);
     MIN_KANAN_FAKTOR = lama.getFloat("mkf", 1.0f);
-    MS_DER_KANAN = lama.getFloat("mdk", 4.44f);
+    MS_DER_KANAN = lama.getFloat("mdk", MS_DER_DEFAULT);
+    MS_DER_KIRI = lama.getFloat("mdl", MS_DER_KANAN);
     strlcpy(wifiSsid, lama.getString("ssid", WIFI_SSID_DEF).c_str(), sizeof(wifiSsid));
     strlcpy(wifiPass, lama.getString("pass", WIFI_PASS_DEF).c_str(), sizeof(wifiPass));
     lama.end();
@@ -169,7 +171,8 @@ void muatSemuaDariFlash() {
   DALAM_TIKUN       = prefs.getFloat("dl", DT_DEFAULT);
   REM_MS            = prefs.getInt("rm", RM_DEFAULT);
   POWER_CARI        = prefs.getFloat("pc", 0.22f);
-  MS_DER_KANAN      = prefs.getFloat("mdk", 4.44f);
+  MS_DER_KANAN      = prefs.getFloat("mdk", MS_DER_DEFAULT);
+  MS_DER_KIRI       = prefs.getFloat("mdl", MS_DER_KANAN);
 
   wallSpeed         = constrain(prefs.getInt("wspd", WALL_SPEED_DEF), PWM_MIN_GERAK + 4, 160);
   KpWall            = prefs.getFloat("kpw", KP_WALL_DEF);
@@ -212,7 +215,8 @@ bool resetKeDefaultV41() {
   DALAM_TIKUN       = DT_DEFAULT;
   REM_MS            = RM_DEFAULT;
   POWER_CARI        = 0.22f;
-  MS_DER_KANAN      = 4.44f;
+  MS_DER_KANAN      = MS_DER_DEFAULT;
+  MS_DER_KIRI       = MS_DER_DEFAULT;
 
   wallSpeed         = WALL_SPEED_DEF;
   KpWall            = KP_WALL_DEF;
@@ -274,10 +278,10 @@ constexpr float sudutDefault[] = {WALL_SUDUT1_DEF, WALL_SUDUT2_DEF, WALL_SUDUT3_
 template <typename T, size_t N>
 constexpr size_t jumlah(const T (&)[N]) { return N; }
 
-template <typename Sudut>
+template <typename Sudut, size_t Pecahan = jumlah(::pecahan)>
 struct DataProfilVersi {
   uint32_t versi;
-  float pecahan[jumlah(::pecahan)];
+  float pecahan[Pecahan];
   int32_t bulat[jumlah(::bulat)];
   Sudut sudut[jumlah(::sudut)];
   uint32_t pilihan;
@@ -290,6 +294,13 @@ struct DataProfilLanjutan {
   TuningLanjutan lanjutan;
 };
 
+using DataProfilHybrid = DataProfilVersi<int32_t, jumlah(pecahan) + 1>;
+struct DataProfilDenganSkalaKiri {
+  DataProfilLanjutan profil;
+  float skalaKiri;
+};
+
+static_assert(sizeof(DataProfilHybrid) == 100, "Format profil hybrid berubah");
 static_assert(sizeof(DataProfilV1) == 96, "Format profil v1 berubah");
 static_assert(sizeof(DataProfil) == 96, "Format profil v2 berubah");
 
@@ -357,7 +368,8 @@ bool adaKunciProfil(Preferences& p, const SetelanProfil<T> (&setelan)[N]) {
   return false;
 }
 
-StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfil = nullptr) {
+StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfil = nullptr,
+                       float* skalaKiriProfil = nullptr) {
   if (tuningProfil) *tuningProfil = TuningLanjutan{};
   const char* ns = profNS(slot);
   Preferences p;
@@ -375,13 +387,41 @@ StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfi
     return StatusProfil::Kosong;
   }
   StatusProfil status = StatusProfil::Kosong;
-  if (p.getBytesLength(KUNCI_PROFIL) == sizeof(DataProfilLanjutan)) {
+  float skalaKiri = NAN;
+  const size_t ukuran = p.getBytesLength(KUNCI_PROFIL);
+  if (ukuran == sizeof(DataProfilDenganSkalaKiri)) {
+    DataProfilDenganSkalaKiri versi{};
+    if (p.getBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi) &&
+        dataProfilValid(versi.profil.dasar) && tuningValid(versi.profil.lanjutan) &&
+        std::isfinite(versi.skalaKiri)) {
+      data = versi.profil.dasar;
+      if (tuningProfil) *tuningProfil = versi.profil.lanjutan;
+      skalaKiri = versi.skalaKiri;
+      status = StatusProfil::Tersimpan;
+    } else {
+      status = StatusProfil::Rusak;
+    }
+  } else if (ukuran == sizeof(DataProfilLanjutan)) {
     DataProfilLanjutan versi{};
     if (p.getBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi) &&
         dataProfilValid(versi.dasar) && tuningValid(versi.lanjutan)) {
       data = versi.dasar;
       if (tuningProfil) *tuningProfil = versi.lanjutan;
       status = StatusProfil::Tersimpan;
+    } else {
+      status = StatusProfil::Rusak;
+    }
+  } else if (ukuran == sizeof(DataProfilHybrid)) {
+    DataProfilHybrid versi{};
+    if (p.getBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi)) {
+      data.versi = versi.versi;
+      for (size_t i = 0; i < jumlah(pecahan); ++i) data.pecahan[i] = versi.pecahan[i];
+      for (size_t i = 0; i < jumlah(bulat); ++i) data.bulat[i] = versi.bulat[i];
+      for (size_t i = 0; i < jumlah(sudut); ++i) data.sudut[i] = versi.sudut[i];
+      data.pilihan = versi.pilihan;
+      skalaKiri = versi.pecahan[jumlah(pecahan)];
+      status = dataProfilValid(data) && std::isfinite(skalaKiri) ?
+               StatusProfil::Tersimpan : StatusProfil::Rusak;
     } else {
       status = StatusProfil::Rusak;
     }
@@ -395,6 +435,10 @@ StatusProfil bacaProfil(char slot, DataProfil& data, TuningLanjutan* tuningProfi
              adaKunciProfil(p, sudut) || adaKunciProfil(p, pilihan) ||
              p.isKey(kunciSudutLama[0]) || p.isKey(kunciSudutLama[1]) || p.isKey(kunciSudutLama[2])) {
     status = bacaProfilLama(p, data) ? StatusProfil::Tersimpan : StatusProfil::Rusak;
+    skalaKiri = p.getFloat("mdl", NAN);
+  }
+  if (skalaKiriProfil && status == StatusProfil::Tersimpan) {
+    *skalaKiriProfil = std::isfinite(skalaKiri) ? skalaKiri : data.pecahan[jumlah(pecahan) - 1];
   }
   p.end();
   return status;
@@ -436,8 +480,8 @@ bool simpanProfil(char slot) {
   for (size_t i = 0; i < jumlah(sudut); ++i) data.sudut[i] = sudut[i].nilai;
   for (size_t i = 0; i < jumlah(pilihan); ++i) data.pilihan |= uint32_t(pilihan[i].nilai) << i;
 
-  const DataProfilLanjutan versi{data, tuning};
-  const bool ok = dataProfilValid(data) && tuningValid(tuning) &&
+  const DataProfilDenganSkalaKiri versi{{data, tuning}, MS_DER_KIRI};
+  const bool ok = dataProfilValid(data) && tuningValid(tuning) && std::isfinite(MS_DER_KIRI) &&
                   p.putBytes(KUNCI_PROFIL, &versi, sizeof(versi)) == sizeof(versi);
   p.end();
   if (ok) bumpConfigRev();
@@ -452,7 +496,8 @@ bool muatProfil(char slot) {
   }
   DataProfil data{};
   TuningLanjutan tuningProfil{};
-  const StatusProfil status = bacaProfil(slot, data, &tuningProfil);
+  float skalaKiri = MS_DER_DEFAULT;
+  const StatusProfil status = bacaProfil(slot, data, &tuningProfil, &skalaKiri);
   if (status != StatusProfil::Tersimpan) {
     setLastMsg(status == StatusProfil::Rusak ? "Profil %c rusak. Simpan ulang setelan ke slot ini."
                                             : "Profil %c belum tersimpan.", slot);
@@ -460,6 +505,7 @@ bool muatProfil(char slot) {
   }
 
   for (size_t i = 0; i < jumlah(pecahan); ++i) pecahan[i].nilai = data.pecahan[i];
+  MS_DER_KIRI = constrain(skalaKiri, 2.0f, 10.0f);
   for (size_t i = 0; i < jumlah(bulat); ++i) bulat[i].nilai = data.bulat[i];
   for (size_t i = 0; i < jumlah(sudut); ++i) sudut[i].nilai = constrain(data.sudut[i], 30.0f, 135.0f);
   for (size_t i = 0; i < jumlah(pilihan); ++i) pilihan[i].nilai = (data.pilihan & (1U << i)) != 0;

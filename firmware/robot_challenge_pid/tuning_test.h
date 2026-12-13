@@ -5,7 +5,7 @@
 
 enum class UjiTuning {
   TigaSensorMundur, TigaSensorPutar, CariJalur, SensorFinish,
-  WallJarak, WallBuka, WallLewat, WallKecepatan, WallKeluar, WallSejajar, WallKembali
+  WallJarak, WallBuka, WallLewat, WallKecepatan, WallKeluar, WallSejajar, WallKembali, WallPutar90
 };
 
 bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now);

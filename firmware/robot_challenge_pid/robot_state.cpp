@@ -29,9 +29,9 @@ int   REM_MS           = RM_DEFAULT;
 
 float POWER_CARI       = 0.22f;
 int   HILANG_MAKS_MS   = 1200;
-float POWER_MANUVER    = 0.28f;
-float MS_DER_KANAN     = 4.44f;
-float MS_DER_KIRI      = 6.50f;
+float POWER_MANUVER    = POWER_MANUVER_DEF;
+float MS_DER_KANAN     = MS_DER_DEFAULT;
+float MS_DER_KIRI      = MS_DER_DEFAULT;
 int   ARAH_BALIK       = 1;
 
 // ---------- Variabel Wall Follower PID ----------

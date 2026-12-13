@@ -222,16 +222,17 @@ void putarTikung(int arah) {
 }
 
 void putarTempat(int arah) {
-  int base = max((int)PWM_MIN_GERAK + 18, (int)(SPEED_MAJU * POWER_MANUVER));
-  int vK = max((int)ceilf(minPwmKiri())  + 6, (int)(base * TRIM_KIRI));
-  int vR = max((int)ceilf(minPwmKanan()) + 6, (int)(base * TRIM_KANAN));
+  int base = max((int)PWM_MIN_GERAK + 26, (int)(SPEED_MAJU * POWER_MANUVER));
+  int vK = max((int)ceilf(minPwmKiri())  + 8, (int)(base * TRIM_KIRI));
+  int vR = max((int)ceilf(minPwmKanan()) + 8, (int)(base * TRIM_KANAN));
   if (arah > 0) setMotor(vK, -vR);
   else          setMotor(-vK, vR);
 }
 
 unsigned long msSudut(float derajat, int arah) {
+  if (derajat <= 0.0f) return 0;
   float msDer = (arah > 0) ? MS_DER_KANAN : MS_DER_KIRI;
-  return (unsigned long)(derajat * msDer);
+  return (unsigned long)PUTAR_OFFSET_MS + (unsigned long)lroundf(derajat * msDer);
 }
 
 void setMotorWallHalus(int targetKiri, int targetKanan, float maxStep) {
@@ -239,25 +240,39 @@ void setMotorWallHalus(int targetKiri, int targetKanan, float maxStep) {
   targetKiri  = constrain(targetKiri,  PWM_MIN_GERAK + 4, 200);
   targetKanan = constrain(targetKanan, PWM_MIN_GERAK + 4, 200);
 
-  float adjL = (float)targetKiri  * TRIM_KIRI;
-  float adjR = (float)targetKanan * TRIM_KANAN;
-
-  if (pwmWallL < 10.0f && pwmWallR < 10.0f) {
-    pwmWallL = max(adjL, (float)PWM_KICK_START);
-    pwmWallR = max(adjR, (float)PWM_KICK_START);
-  } else {
-    if (adjL > pwmWallL) pwmWallL = min(adjL, pwmWallL + maxStep);
-    else                 pwmWallL = max(adjL, pwmWallL - maxStep);
-    if (adjR > pwmWallR) pwmWallR = min(adjR, pwmWallR + maxStep);
-    else                 pwmWallR = max(adjR, pwmWallR - maxStep);
-  }
+  float adjL = max(minPwmKiri(),  (float)targetKiri  * TRIM_KIRI);
+  float adjR = max(minPwmKanan(), (float)targetKanan * TRIM_KANAN);
 
   const unsigned long now = millis();
+  static unsigned long tWallSlew = 0;
+  float step = maxStep;
+  if (pwmWallL < 10.0f && pwmWallR < 10.0f) {
+    pwmWallL   = max(adjL, (float)PWM_KICK_START);
+    pwmWallR   = max(adjR, (float)PWM_KICK_START);
+    kickUntilL = now + KICK_START_MS;
+    kickUntilR = now + KICK_START_MS;
+    tWallSlew  = now;
+  } else if (now >= kickUntilL && now >= kickUntilR) {
+    unsigned long dtMs = now - tWallSlew;
+    if (dtMs > 0) {
+      if (dtMs > 40) dtMs = 40;
+      step = maxStep * ((float)dtMs / 10.0f);
+      tWallSlew = now;
+      if (adjL > pwmWallL) pwmWallL = min(adjL, pwmWallL + step);
+      else                 pwmWallL = max(adjL, pwmWallL - step);
+      if (adjR > pwmWallR) pwmWallR = min(adjR, pwmWallR + step);
+      else                 pwmWallR = max(adjR, pwmWallR - step);
+    }
+  }
+
   if (prevDirL < 0) deadUntilL = now + REV_DEADTIME_MS;
   if (prevDirR < 0) deadUntilR = now + REV_DEADTIME_MS;
   prevDirL = prevDirR = +1;
-  lastPwmL = deadUntilL && (long)(deadUntilL - now) > 0 ? 0 : (int)pwmWallL;
-  lastPwmR = deadUntilR && (long)(deadUntilR - now) > 0 ? 0 : (int)pwmWallR;
+  bool inKick = (now < kickUntilL) || (now < kickUntilR);
+  float outL = inKick ? max(adjL, (float)PWM_KICK_START) : pwmWallL;
+  float outR = inKick ? max(adjR, (float)PWM_KICK_START) : pwmWallR;
+  lastPwmL = deadUntilL && (long)(deadUntilL - now) > 0 ? 0 : (int)constrain(outL, 0.0f, 255.0f);
+  lastPwmR = deadUntilR && (long)(deadUntilR - now) > 0 ? 0 : (int)constrain(outR, 0.0f, 255.0f);
   if (lastPwmL == 0) pwmKiri(0);
   if (lastPwmR == 0) pwmKanan(0);
   kiriMaju(true);

@@ -130,7 +130,7 @@ static void handleConfig() {
     "{\"rev\":%lu,\"pw\":%.2f,\"bal\":%.2f,\"kp\":%.2f,\"kd\":%.2f,\"kt\":%.2f,"
     "\"lr\":%d,\"mt\":%d,\"lu\":%.2f,\"dl\":%.2f,\"rm\":%d,\"mkf\":%.2f,"
     "\"bdp\":%.1f,\"tout\":%d,\"tpas\":%d,\"ws1\":%.0f,\"ws2\":%.0f,\"ws3\":%.0f,\"spw\":%.1f,\"wspd\":%d,\"kpw\":%.2f,\"kdw\":%.2f,"
-    "\"tpush\":%d,\"tmund\":%d,\"mdk\":%.2f,\"bcab\":%d,\"sfin\":%d,"
+    "\"tpush\":%d,\"tmund\":%d,\"mdk\":%.2f,\"mdl\":%.2f,\"bcab\":%d,\"sfin\":%d,"
     "\"cw\":[%d,%d,%d],\"cb\":[%d,%d,%d],"
     "\"prof\":[%d,%d,%d],"
     "\"pinfo\":[\"pw:%.2f kp:%.2f kd:%.2f\",\"pw:%.2f kp:%.2f kd:%.2f\",\"pw:%.2f kp:%.2f kd:%.2f\"]}",
@@ -139,7 +139,7 @@ static void handleConfig() {
     LURUS_RATA ? 1 : 0, MODE_TENGAH ? 1 : 0,
     LUAR_TIKUN, DALAM_TIKUN, REM_MS, MIN_KANAN_FAKTOR,
     batasDepanWall, avoidOutMs, avoidPassMs, wallSudut1, wallSudut2, wallSudut3, setpointWall, wallSpeed, KpWall, KdWall,
-    pushKotakMs, mundurGanjilMs, MS_DER_KANAN,
+    pushKotakMs, mundurGanjilMs, MS_DER_KANAN, MS_DER_KIRI,
     belokCabangGanjil ? 1 : 0, stopDiFinish ? 1 : 0,
     calW[0], calW[1], calW[2], calB[0], calB[1], calB[2],
     (int)profilA, (int)profilB, (int)profilC,
@@ -181,6 +181,7 @@ static void handleSet() {
   else if (k == "tpush") pushKotakMs       = constrain((int)v, 0, 800);
   else if (k == "tmund") mundurGanjilMs    = constrain((int)v, 200, 2000);
   else if (k == "mdk")   MS_DER_KANAN      = constrain(v, 2.00f, 10.00f);
+  else if (k == "mdl")   MS_DER_KIRI       = constrain(v, 2.00f, 10.00f);
   else if (k == "bcab")  belokCabangGanjil = (v > 0.5f);
   else if (k == "sfin")  stopDiFinish      = (v > 0.5f);
 
@@ -199,7 +200,7 @@ static void handleUjiTuning(const String& command, unsigned long now) {
     {"uji_bdp", UjiTuning::WallJarak}, {"uji_tout", UjiTuning::WallBuka},
     {"uji_tpas", UjiTuning::WallLewat}, {"uji_wspd", UjiTuning::WallKecepatan},
     {"uji_ws1", UjiTuning::WallKeluar}, {"uji_ws2", UjiTuning::WallSejajar},
-    {"uji_ws3", UjiTuning::WallKembali}
+    {"uji_ws3", UjiTuning::WallKembali}, {"uji_ang90", UjiTuning::WallPutar90}
   };
   for (const auto& item : daftar) {
     if (command != item.command) continue;
