@@ -9,6 +9,7 @@ enum class UjiTuning {
 };
 
 bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now);
+bool ujiGerakTuntas();
 void jalankanUjiTuning(unsigned long now);
 
 #endif

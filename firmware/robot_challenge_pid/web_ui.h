@@ -82,6 +82,7 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
   .msec b{color:var(--tx)}
   .hd{position:sticky;top:0;z-index:4;background:var(--bg);padding:10px 0}
   .mission-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px}
+  .mission-grid[hidden]{display:none}
   .mission-grid label{display:grid;gap:4px}
   .mission-grid input,.mission-grid select{width:100%;min-height:36px}
   .advanced-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));margin:10px 0}
@@ -396,6 +397,24 @@ const char PAGE_HTML[] PROGMEM = R"rawliteral(
         <b>💡 Sebaiknya:</b> Standar <b>78</b>. Jaga di kisaran <b>72–88</b> agar durasi `tout` dan `tpas` konsisten.
       </div>
 
+      <section class="msec" style="margin-top:10px" aria-labelledby="wallCorrectionTitle">
+        <h3 class="lbl" id="wallCorrectionTitle" style="margin:0 0 4px">Koreksi dari hasil ukur</h3>
+        <div id="wallThreshold" class="sub">Memuat ambang Wall…</div>
+        <div id="wallFactors" class="sub"></div>
+        <p class="sub" id="wallMeasurementLabel">Tekan Run pada uji maju, kecepatan, atau belok 1–3 di atas. Ukur sendiri setelah robot berhenti.</p>
+        <div class="mission-grid" id="wallMeasurementInputs" hidden>
+          <label><span id="wallTargetLabel">Target (cm)</span><input id="wallTarget" type="number" step="any" inputmode="decimal"></label>
+          <label><span id="wallActualLabel">Hasil ukur (cm)</span><input id="wallActual" type="number" step="any" inputmode="decimal"></label>
+        </div>
+        <p class="sub" id="wallSuggestion"></p>
+        <div class="mission-actions">
+          <button class="btn pri" id="wallApply" onclick="writeWallCorrection('apply')" disabled>Terapkan saran</button>
+          <button class="btn" id="wallUndo" onclick="writeWallCorrection('undo')" disabled>Urungkan koreksi</button>
+        </div>
+        <p class="sub">Saat STOP, terapkan satu koreksi maks. 10% ke RAM lalu uji ulang. Gunakan simpan setelan atau profil untuk menyimpan permanen.</p>
+        <div class="sub" id="wallCorrectionStatus" role="status"></div>
+      </section>
+
       <div class="row" style="margin-top:8px">
         <label class="lbl" for="mdl">Skala Putar Kiri (ms/°)</label>
         <div class="step"><button onclick="step('mdl',-0.1)">-</button><span class="mono" id="l_mdl">4.44</span><button onclick="step('mdl',0.1)">+</button><button class="btn" onclick="cmd('uji_ang90')" aria-label="Uji putar 90 derajat">Uji 90°</button></div>
@@ -566,6 +585,7 @@ let manualWanted=null, manualSent=null, manualBusy=false, activePad=null;
 let commandVersion=0, commandRequest=null, motionPending=false;
 const pendingSettings=new Map();
 let settingsRequest=null, configRequestVersion=0;
+let currentConfig=null, statusConfigLoad=null, wallMeasurement=null, writingWallCorrection=false;
 const GUIDES={
   1:[
     '<b>Wajib sebelum jalan:</b> Tekan <b>① Kalibrasi Garis (6d)</b> dan geser sensor di atas garis hitam & putih agar bar Putih=0% dan Hitam=&gt;80%.',
@@ -678,7 +698,10 @@ async function applyAdvanced(key){
   try{
     const result=await fetchJSON('/advanced?k='+encodeURIComponent(key)+'&v='+encodeURIComponent(input.value),{method:'POST',headers:{'X-Robot-Editor':'1'}},2000);
     showToast(result.msg,result.ok);
-    if(result.ok) document.getElementById('advancedStatus').textContent='Diterapkan';
+    if(result.ok){
+      document.getElementById('advancedStatus').textContent='Diterapkan';
+      await loadConfig();
+    }
   }catch(e){showToast('Setelan belum terkonfirmasi.',false);}
   finally{busyReq=false;}
 }
@@ -842,6 +865,158 @@ function updateWheelUI(side, pwm){
   }
 }
 
+const wallTests={
+  uji_tout:{label:'Maju 1 · Buka jalur',key:'tout'},
+  uji_tpas:{label:'Maju 2 · Lewati Wall',key:'tpas'},
+  uji_wspd:{label:'Kecepatan · Maju 1 detik',key:'wspd'},
+  uji_ws1:{label:'Belok 1 · Keluar',angle:'ws1'},
+  uji_ws2:{label:'Belok 2 · Sejajar',angle:'ws2'},
+  uji_ws3:{label:'Belok 3 · Kembali',angle:'ws3'}
+};
+
+function wallCorrectionKey(command,dir){
+  const test=wallTests[command];
+  if(!test?.angle)return test?.key;
+  const belokKiri=(test.angle==='ws1')===(dir==='l');
+  return belokKiri?'wcl':'wcr';
+}
+
+function nextWallValue(old,target,actual,min,max,step){
+  if(![old,target,actual].every(n=>Number.isFinite(n)&&n>0))return null;
+  const lowest=Math.ceil((Math.max(min,old*9/10)-min)/step);
+  const highest=Math.floor((Math.min(max,old*11/10)-min)/step);
+  if(lowest>highest)return null;
+  const index=Math.round((old*(target/actual)-min)/step);
+  const value=min+step*Math.max(lowest,Math.min(highest,index));
+  return Math.sign(value-old)===Math.sign(target-actual)?value:old;
+}
+
+function sameWallConfig(a,b){
+  return a?.session && a.session===b?.session && a.rev===b.rev;
+}
+
+function setWallMeasurement(command,dir,run,config){
+  if(!wallTests[command] || !run || !config?.session)return;
+  wallMeasurement={command,dir,run,config,done:false};
+  const angle=wallTests[command].angle;
+  document.getElementById('wallTarget').value=angle?config[angle]:'';
+  document.getElementById('wallActual').value='';
+  document.getElementById('wallCorrectionStatus').textContent='';
+}
+
+function clearWallMeasurement(message){
+  if(!wallMeasurement)return;
+  wallMeasurement=null;
+  document.getElementById('wallCorrectionStatus').textContent=message;
+}
+
+function observeWallStatus(d){
+  if(wallMeasurement){
+    if(!sameWallConfig(wallMeasurement.config,d) || wallMeasurement.run!==d.wallRun){
+      clearWallMeasurement('Setelan, sesi, atau uji berubah. Ulangi Run.');
+    }else if(!d.run){
+      if(d.wallDone)wallMeasurement.done=true;
+      else clearWallMeasurement('Uji berhenti sebelum selesai. Ulangi Run.');
+    }
+  }
+  if(!wallMeasurement && !d.run && d.wallDone && d.wallRev===d.rev &&
+     sameWallConfig(currentConfig,d) && !pendingSettings.size && !settingsRequest){
+    setWallMeasurement(d.wallCommand,d.wallDir,d.wallRun,currentConfig);
+    if(wallMeasurement)wallMeasurement.done=true;
+  }
+  renderWallCorrection();
+}
+
+function wallSuggestion(){
+  const sample=wallMeasurement;
+  if(!sample?.done)return null;
+  const k=wallCorrectionKey(sample.command,sample.dir);
+  const old=sample.config[k];
+  const slider=document.getElementById(k);
+  const angle=k==='wcl'||k==='wcr';
+  const unit=angle?'%':k==='wspd'?' PWM':' ms';
+  const name=angle?'Faktor durasi '+(k==='wcl'?'kiri':'kanan'):k==='wspd'?'Kecepatan':'Durasi maju';
+  const target=Number(document.getElementById('wallTarget').value);
+  const actual=Number(document.getElementById('wallActual').value);
+  const next=angle && actual>360?null:nextWallValue(old,target,actual,
+      slider?Number(slider.min):100,slider?Number(slider.max):800,slider?Number(slider.step):1);
+  return {k,old,next,name,unit};
+}
+
+function renderWallCorrection(){
+  const sample=wallMeasurement;
+  const ready=sample?.done;
+  const target=document.getElementById('wallTarget');
+  const actual=document.getElementById('wallActual');
+  const k=sample?wallCorrectionKey(sample.command,sample.dir):null;
+  const angle=k==='wcl'||k==='wcr';
+  const arah=k==='wcl'?'kiri':'kanan';
+  document.getElementById('wallMeasurementInputs').hidden=!ready;
+  target.readOnly=angle;
+  document.getElementById('wallTargetLabel').textContent=angle?'Target fase (°)':k==='wspd'?'Target jarak 1 detik (cm)':'Target jarak (cm)';
+  document.getElementById('wallActualLabel').textContent=angle?'Sudut terukur (°)':'Jarak terukur (cm)';
+  document.getElementById('wallMeasurementLabel').textContent=sample
+    ?wallTests[sample.command].label+(angle?' · Belok '+arah:'')+(ready?'':' · Uji berlangsung…')
+    :'Tekan Run pada uji maju, kecepatan, atau belok 1–3 di atas. Ukur sendiri setelah robot berhenti.';
+
+  const s=wallSuggestion();
+  let hint='';
+  if(s){
+    if(s.next===null){
+      if(actual.value || actual.validity.badInput || target.validity.badInput)
+        hint=angle?'Isi sudut lebih dari 0° hingga 360°.':'Isi target dan jarak terukur dengan angka lebih dari nol.';
+    }else if(s.next===s.old){
+      hint='Nilai '+s.old+s.unit+' tetap dalam batas koreksi.';
+    }else{
+      hint=s.name+' '+s.old+s.unit+' → '+s.next+s.unit+'.';
+    }
+    if(angle)hint+=(hint?' ':'')+'Faktor '+arah+' berlaku pada semua fase yang berbelok ke '+arah+'.';
+  }
+  document.getElementById('wallSuggestion').textContent=hint;
+  const locked=isRun||isMan||motionPending||activePad||!!manualWanted||busyReq||pendingSettings.size||!!settingsRequest;
+  document.getElementById('wallApply').disabled=!!locked || !s || s.next===null || s.next===s.old ||
+    !sameWallConfig(sample.config,currentConfig);
+  document.getElementById('wallUndo').disabled=!!locked || !currentConfig?.wallUndo;
+}
+
+async function writeWallCorrection(action){
+  if(isRun || isMan || busyReq || motionPending || activePad || manualWanted || pendingSettings.size || settingsRequest)return;
+  const sample=wallMeasurement;
+  const c=currentConfig;
+  if(!c?.session)return;
+  const params=new URLSearchParams({action,rev:c.rev,session:c.session});
+  if(action==='apply'){
+    const s=wallSuggestion();
+    if(!s || s.next===null || s.next===s.old || !sameWallConfig(sample.config,c))return;
+    params.set('run',sample.run);
+    params.set('k',s.k);
+    params.set('v',s.next);
+  }else if(!c.wallUndo)return;
+  writingWallCorrection=true;
+  busyReq=true;
+  ++configRequestVersion;
+  const status=document.getElementById('wallCorrectionStatus');
+  status.textContent='Memeriksa setelan robot…';
+  renderWallCorrection();
+  try{
+    const d=await fetchJSON('/wall-correction?'+params,{method:'POST'},2000);
+    if(d.ok || !sameWallConfig(c,d) || (sample && (!d.wallDone || sample.run!==d.wallRun)))
+      clearWallMeasurement(d.msg);
+    status.textContent=d.msg;
+  }catch(e){
+    status.textContent='Koreksi belum terkonfirmasi. Memuat ulang setelan.';
+  }finally{
+    await loadConfig();
+    writingWallCorrection=false;
+    busyReq=false;
+    if(pendingSettings.size)flushSettings().catch(()=>showToast('Gagal mengirim setelan.',false));
+    renderWallCorrection();
+  }
+}
+
+document.getElementById('wallTarget').addEventListener('input',renderWallCorrection);
+document.getElementById('wallActual').addEventListener('input',renderWallCorrection);
+
 function applyStatus(d){
   isRun=!!d.run; isMan=!!d.man;
   document.getElementById('dot').className='dot'+(isRun?' on':'');
@@ -930,8 +1105,10 @@ function applyStatus(d){
   }
   document.getElementById('vUK').textContent=d.uk>=900?'BYPASS':d.uk.toFixed(1)+' cm';
 
-  if(d.rev && d.rev!==curRev && !busyReq && !pendingSettings.size && !settingsRequest){
-    loadConfig();
+  observeWallStatus(d);
+  if(d.rev && (!sameWallConfig(currentConfig,d) || d.rev!==curRev) &&
+     !busyReq && !pendingSettings.size && !settingsRequest && !statusConfigLoad){
+    statusConfigLoad=loadConfig().finally(()=>{statusConfigLoad=null;});
   }
 }
 
@@ -941,6 +1118,14 @@ async function loadConfig(){
     const c=await fetchJSON('/config',{},2000,1);
     if(version!==configRequestVersion || pendingSettings.size || settingsRequest) return;
     curRev=c.rev;
+    currentConfig=c;
+    if(wallMeasurement && !sameWallConfig(wallMeasurement.config,c))
+      clearWallMeasurement('Setelan atau sesi robot berubah. Ulangi Run.');
+    if(c.session){
+      document.getElementById('wallThreshold').textContent='Ambang dasar '+c.bdp+' cm · AUTO '+c.ub+' cm';
+      document.getElementById('wallFactors').textContent='Faktor belok maju · Kiri '+c.wcl+'% · Kanan '+c.wcr+'%';
+    }
+    renderWallCorrection();
     ['pw','bal','kp','kd','kt','lu','dl','rm','mkf','bdp','tout','tpas','ws1','ws2','ws3','wspd','tpush','tmund','mdk','mdl'].forEach(k=>{
       if(c[k]!==undefined){
         const el=document.getElementById(k); if(el)el.value=c[k];
@@ -979,15 +1164,18 @@ async function loadConfig(){
 async function pollLoop(){
   if(!busyReq){
     const t0=Date.now();
+    const version=commandVersion;
     try{
       const d=await fetchJSON('/status',{},1500,0);
-      const lat=Math.max(1,Date.now()-t0);
-      const sig=document.getElementById('bSig');
-      sig.textContent=(d.rssi?d.rssi+'dBm · ':'')+lat+'ms';
-      sig.style.color=(lat>450)?'var(--wn)':'var(--ok)';
-      applyStatus(d);
-      const historyPanel=document.getElementById('pn6');
-      if(historyPanel&&!historyPanel.classList.contains('hide')) loadRunHistory();
+      if(version===commandVersion && !busyReq){
+        const lat=Math.max(1,Date.now()-t0);
+        const sig=document.getElementById('bSig');
+        sig.textContent=(d.rssi?d.rssi+'dBm · ':'')+lat+'ms';
+        sig.style.color=(lat>450)?'var(--wn)':'var(--ok)';
+        applyStatus(d);
+        const historyPanel=document.getElementById('pn6');
+        if(historyPanel&&!historyPanel.classList.contains('hide')) loadRunHistory();
+      }
     }catch(e){
       document.getElementById('bSig').textContent='Belum terkonfirmasi';
       document.getElementById('bSig').style.color='var(--no)';
@@ -1007,13 +1195,16 @@ function step(k,d){
 function sp(k,v){
   const lb=document.getElementById('l_'+k); if(lb)lb.textContent=v;
   pendingSettings.set(k,v);
+  clearWallMeasurement('Setelan diubah. Ulangi Run.');
+  renderWallCorrection();
   clearTimeout(slTmr);
-  slTmr=setTimeout(()=>flushSettings().catch(()=>showToast('Gagal mengirim setelan.',false)),140);
+  if(!writingWallCorrection)
+    slTmr=setTimeout(()=>flushSettings().catch(()=>showToast('Gagal mengirim setelan.',false)),140);
 }
 
 async function flushSettings(){
   clearTimeout(slTmr);
-  if(!settingsRequest){
+  if(!settingsRequest && pendingSettings.size){
     settingsRequest=(async()=>{
       while(pendingSettings.size){
         const [k,v]=pendingSettings.entries().next().value;
@@ -1021,7 +1212,10 @@ async function flushSettings(){
         if(pendingSettings.get(k)===v) pendingSettings.delete(k);
         curRev=res.rev||curRev;
       }
-    })().finally(()=>{settingsRequest=null;});
+    })().finally(()=>{
+      settingsRequest=null;
+      loadConfig();
+    });
   }
   await settingsRequest;
 }
@@ -1036,11 +1230,12 @@ function toggleRun(){
 
 async function cmd(c){
   if(busyReq || manualWanted==='stop') return;
+  const version=++commandVersion;
   motionPending=c.startsWith('uji_') || ['start','start_mission','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
   if(motionPending) document.getElementById('btnRun').textContent='STOP';
   busyReq=true; showToast('Mengirim perintah...');
+  renderWallCorrection();
   try{
-    const version=commandVersion;
     await flushSettings();
     if(version!==commandVersion) return;
     const dir=document.getElementById('wallDir').value;
@@ -1053,10 +1248,16 @@ async function cmd(c){
     br.className='btn-run'+(isRun?' stop':'');
     document.getElementById('msgBar').textContent=res.msg||'OK';
     showToast(res.msg||'OK',res.ok);
-    if(res.rev && res.rev!==curRev) loadConfig();
+    if(res.ok && wallTests[c]){
+      clearWallMeasurement('Memeriksa setelan untuk hasil uji…');
+      if(!sameWallConfig(currentConfig,res)) await loadConfig();
+      if(version===commandVersion && sameWallConfig(currentConfig,res)){
+        setWallMeasurement(c,dir,res.wallRun,currentConfig);
+      }
+    }else if(res.rev && res.rev!==curRev) loadConfig();
   }catch(e){
     showToast('Gagal mengirim perintah.',false);
-  }finally{commandRequest=null; motionPending=false; busyReq=false;}
+  }finally{commandRequest=null; motionPending=false; busyReq=false; renderWallCorrection();}
 }
 
 async function prof(act,slot){

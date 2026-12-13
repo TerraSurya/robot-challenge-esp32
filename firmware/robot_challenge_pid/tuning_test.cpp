@@ -19,7 +19,10 @@ static bool menungguHitam;
 static bool waktuHitamAktif;
 static bool sudahDiAtasGaris;
 static bool sedangRemUji;
+static bool gerakTuntas;
 static unsigned long remMulaiUji;
+
+bool ujiGerakTuntas() { return gerakTuntas; }
 
 bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   const bool ujiHitam = (uji == UjiTuning::TigaSensorMundur || uji == UjiTuning::TigaSensorPutar);
@@ -35,6 +38,7 @@ bool mulaiUjiTuning(UjiTuning uji, int arahKeluar, unsigned long now) {
   waktuHitamAktif = false;
   sudahDiAtasGaris = false;
   sedangRemUji = false;
+  gerakTuntas = false;
   remMulaiUji = 0;
   gerakMulai = now;
   sensorWallTerakhir = now - US_MS;
@@ -139,6 +143,7 @@ void jalankanUjiTuning(unsigned long now) {
     remR();
     if (now - remMulaiUji >= REM_MANUVER_MS) {
       hentikanRobot(now);
+      gerakTuntas = true;
       setLastMsg("Uji gerak selesai (%lu ms + rem).", durasiUji);
     }
     return;

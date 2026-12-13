@@ -3,6 +3,7 @@
 #include <WiFi.h>
 #include <WebServer.h>
 #include <ESPmDNS.h>
+#include <esp_random.h>
 #include "config.h"
 #include "robot_state.h"
 #include "motor_driver.h"
@@ -16,6 +17,18 @@
 
 static WebServer webServer(80);
 static bool isApMode = false;
+static char robotId[9], sesiWall[17];
+static uint32_t idUjiWall = 0, revisiUjiWall = 0, revisiUrungWall = 0;
+struct ParameterWall;
+static const ParameterWall *parameterUjiWall = nullptr, *parameterUrungWall = nullptr;
+static const char* perintahUjiWall = "";
+static char arahKeluarUjiWall = 'l';
+static int nilaiUrungWall = 0;
+
+static bool ujiWallSelesai() {
+  return parameterUjiWall && ujiGerakTuntas();
+}
+
 struct SampelRun {
   unsigned long ms;
   int kiri, kanan, langkah;
@@ -70,13 +83,14 @@ static bool permintaanEditor() {
 }
 
 static void sendCmdAckJson(bool ok = true) {
-  char json[220];
+  char json[320];
   snprintf(json, sizeof(json),
-    "{\"ok\":%s,\"run\":%s,\"man\":%s,\"rev\":%lu,\"msg\":\"%s\"}",
+    "{\"ok\":%s,\"run\":%s,\"man\":%s,\"rev\":%lu,\"session\":\"%s\","
+    "\"wallRun\":%lu,\"wallDone\":%s,\"msg\":\"%s\"}",
     ok ? "true" : "false",
     (robotAktif || modeManual) ? "true" : "false",
     modeManual ? "true" : "false",
-    (unsigned long)configRev,
+    (unsigned long)configRev, sesiWall, (unsigned long)idUjiWall, ujiWallSelesai() ? "true" : "false",
     lastLogMsg
   );
   webServer.send(200, "application/json", json);
@@ -86,22 +100,26 @@ static void handleRoot() {
   webServer.send_P(200, "text/html", PAGE_HTML);
 }
 
+static float ambangWallAuto() {
+  return batasDepanWall + constrain((POWER_GARIS - 0.36f) * 15.0f, 0.0f, 6.0f);
+}
+
 // Payload /status dengan mapping lengkap sensor & kecepatan roda kiri/kanan
 static void handleStatus() {
   int rssi = isApMode ? 0 : WiFi.RSSI();
-  float extraSpeedCm = constrain((POWER_GARIS - 0.36f) * 15.0f, 0.0f, 6.0f);
-  float batasEfektif = batasDepanWall + extraSpeedCm;
   unsigned int hitam = 0;
   for (int i = 0; i < 3; i++) {
     if (gelapVal[i] > GELAP_PENUH) hitam |= 1U << i;
   }
-  char json[600];
+  char json[780];
   snprintf(json, sizeof(json),
     "{\"run\":%s,\"man\":%s,\"st\":\"%s\",\"sub\":\"%s\",\"zn\":%d,\"pos\":%.2f,"
     "\"hit\":%d,\"obs\":%d,\"pl\":%d,\"pr\":%d,"
     "\"g\":[%d,%d,%d],\"m\":[%d,%d,%d],\"adc\":[%d,%d,%d],\"black\":%u,"
     "\"ud\":%.1f,\"udr\":%.1f,\"uh\":%d,\"ub\":%.1f,\"uk\":%.1f,"
-    "\"rssi\":%d,\"rev\":%lu,\"missionStep\":%d,\"msg\":\"%s\"}",
+    "\"rssi\":%d,\"rev\":%lu,\"session\":\"%s\",\"wallRun\":%lu,\"wallDone\":%s,"
+    "\"wallCommand\":\"%s\",\"wallDir\":\"%c\",\"wallRev\":%lu,"
+    "\"missionStep\":%d,\"msg\":\"%s\"}",
     (robotAktif || modeManual) ? "true" : "false",
     modeManual ? "true" : "false",
     statusLabelUI, subStatusGaris, (int)zonaGaris, posGarisCm,
@@ -110,8 +128,10 @@ static void handleStatus() {
     (int)(gelapVal[0] * 100.0f), (int)(gelapVal[1] * 100.0f), (int)(gelapVal[2] * 100.0f),
     (int)(mentah[0] * 100.0f), (int)(mentah[1] * 100.0f), (int)(mentah[2] * 100.0f),
     rawADC[0], rawADC[1], rawADC[2], hitam,
-    distDepan, rawDistDepan, hitDepan, batasEfektif, distKiri,
-    rssi, (unsigned long)configRev, langkahRancanganMisi(), lastLogMsg
+    distDepan, rawDistDepan, hitDepan, ambangWallAuto(), distKiri,
+    rssi, (unsigned long)configRev, sesiWall, (unsigned long)idUjiWall, ujiWallSelesai() ? "true" : "false",
+    perintahUjiWall, arahKeluarUjiWall, (unsigned long)revisiUjiWall,
+    langkahRancanganMisi(), lastLogMsg
   );
   webServer.send(200, "application/json", json);
 }
@@ -125,17 +145,20 @@ static void handleConfig() {
   const StatusProfil profilB = statusProfil('B', pwB, kpB, kdB);
   const StatusProfil profilC = statusProfil('C', pwC, kpC, kdC);
 
-  char json[840];
+  char json[1024];
   snprintf(json, sizeof(json),
-    "{\"rev\":%lu,\"pw\":%.2f,\"bal\":%.2f,\"kp\":%.2f,\"kd\":%.2f,\"kt\":%.2f,"
-    "\"lr\":%d,\"mt\":%d,\"lu\":%.2f,\"dl\":%.2f,\"rm\":%d,\"mkf\":%.2f,"
-    "\"bdp\":%.1f,\"tout\":%d,\"tpas\":%d,\"ws1\":%.0f,\"ws2\":%.0f,\"ws3\":%.0f,\"spw\":%.1f,\"wspd\":%d,\"kpw\":%.2f,\"kdw\":%.2f,"
+    "{\"rev\":%lu,\"robot\":\"%s\",\"session\":\"%s\",\"wallUndo\":%s,"
+    "\"pw\":%.2f,\"bal\":%.4f,\"kp\":%.2f,\"kd\":%.2f,\"kt\":%.2f,"
+    "\"minL\":%.4f,\"minR\":%.4f,\"wcl\":%u,\"wcr\":%u,\"ub\":%.1f,"
+    "\"lr\":%d,\"mt\":%d,\"lu\":%.2f,\"dl\":%.2f,\"rm\":%d,\"mkf\":%.4f,"
+    "\"bdp\":%.1f,\"tout\":%d,\"tpas\":%d,\"ws1\":%.2f,\"ws2\":%.2f,\"ws3\":%.2f,\"spw\":%.1f,\"wspd\":%d,\"kpw\":%.2f,\"kdw\":%.2f,"
     "\"tpush\":%d,\"tmund\":%d,\"mdk\":%.2f,\"mdl\":%.2f,\"bcab\":%d,\"sfin\":%d,"
     "\"cw\":[%d,%d,%d],\"cb\":[%d,%d,%d],"
     "\"prof\":[%d,%d,%d],"
     "\"pinfo\":[\"pw:%.2f kp:%.2f kd:%.2f\",\"pw:%.2f kp:%.2f kd:%.2f\",\"pw:%.2f kp:%.2f kd:%.2f\"]}",
-    (unsigned long)configRev,
+    (unsigned long)configRev, robotId, sesiWall, parameterUrungWall && revisiUrungWall == configRev ? "true" : "false",
     POWER_GARIS, BALANS, Kp, Kd, KT,
+    minPwmKiri(), minPwmKanan(), (unsigned)tuning.wallKiri, (unsigned)tuning.wallKanan, ambangWallAuto(),
     LURUS_RATA ? 1 : 0, MODE_TENGAH ? 1 : 0,
     LUAR_TIKUN, DALAM_TIKUN, REM_MS, MIN_KANAN_FAKTOR,
     batasDepanWall, avoidOutMs, avoidPassMs, wallSudut1, wallSudut2, wallSudut3, setpointWall, wallSpeed, KpWall, KdWall,
@@ -190,6 +213,82 @@ static void handleSet() {
   sendCmdAckJson();
 }
 
+struct ParameterWall {
+  const char* kunci;
+  int minimum, maksimum, langkah;
+  int* umum;
+  uint16_t* faktor;
+
+  int nilai() const { return umum ? *umum : *faktor; }
+  void atur(int nilaiBaru) const {
+    if (umum) *umum = nilaiBaru;
+    else *faktor = nilaiBaru;
+  }
+};
+
+static const ParameterWall majuBuka{"tout", 250, 1500, 10, &avoidOutMs, nullptr};
+static const ParameterWall majuLewat{"tpas", 400, 2200, 25, &avoidPassMs, nullptr};
+static const ParameterWall cepatWall{"wspd", PWM_MIN_GERAK + 4, 160, 2, &wallSpeed, nullptr};
+static const ParameterWall faktorKiri{"wcl", 100, 800, 1, nullptr, &tuning.wallKiri};
+static const ParameterWall faktorKanan{"wcr", 100, 800, 1, nullptr, &tuning.wallKanan};
+
+static const ParameterWall* parameterUntukUji(UjiTuning uji, int arahKeluar) {
+  switch (uji) {
+    case UjiTuning::WallBuka: return &majuBuka;
+    case UjiTuning::WallLewat: return &majuLewat;
+    case UjiTuning::WallKecepatan: return &cepatWall;
+    case UjiTuning::WallKeluar: return arahKeluar < 0 ? &faktorKiri : &faktorKanan;
+    case UjiTuning::WallSejajar:
+    case UjiTuning::WallKembali: return arahKeluar < 0 ? &faktorKanan : &faktorKiri;
+    default: return nullptr;
+  }
+}
+
+static void handleWallCorrection() {
+  const String aksi = webServer.arg("action");
+  const bool urung = aksi == "undo";
+  const char* pesan = nullptr;
+  if (robotAktif || modeManual || rancanganMisiAktif()) {
+    pesan = "Robot harus STOP untuk menerapkan atau mengurungkan koreksi.";
+  } else if (webServer.arg("session") != sesiWall || webServer.arg("rev") != String(configRev)) {
+    pesan = "Setelan atau sesi robot berubah. Ulangi Run.";
+  } else if (urung) {
+    if (!parameterUrungWall || revisiUrungWall != configRev) {
+      pesan = "Koreksi sudah berubah atau tidak tersedia untuk diurungkan.";
+    } else {
+      parameterUrungWall->atur(nilaiUrungWall);
+      parameterUrungWall = nullptr;
+    }
+  } else if (aksi != "apply" || !ujiWallSelesai() ||
+             revisiUjiWall != configRev || webServer.arg("run") != String(idUjiWall) ||
+             webServer.arg("k") != parameterUjiWall->kunci) {
+    pesan = "Hasil uji sudah berubah atau belum selesai. Ulangi Run.";
+  } else {
+    const ParameterWall& parameter = *parameterUjiWall;
+    const String teks = webServer.arg("v");
+    const long baru = teks.toInt();
+    const int lama = parameter.nilai();
+    if (teks != String(baru) || baru < parameter.minimum || baru > parameter.maksimum || baru == lama ||
+        (baru - parameter.minimum) % parameter.langkah || baru * 10 < lama * 9 || baru * 10 > lama * 11) {
+      pesan = "Nilai koreksi melampaui batas parameter atau 10%.";
+    } else {
+      parameter.atur((int)baru);
+      nilaiUrungWall = lama;
+      parameterUrungWall = &parameter;
+    }
+  }
+  if (pesan) {
+    setLastMsg("%s", pesan);
+    sendCmdAckJson(false);
+    return;
+  }
+  bumpConfigRev();
+  revisiUrungWall = configRev;
+  setLastMsg(urung ? "Koreksi diurungkan. Ulangi Run untuk mengukur lagi."
+                   : "Koreksi diterapkan di RAM. Ulangi Run untuk mengukur lagi.");
+  sendCmdAckJson();
+}
+
 static void handleUjiTuning(const String& command, unsigned long now) {
   static const struct {
     const char* command;
@@ -204,7 +303,17 @@ static void handleUjiTuning(const String& command, unsigned long now) {
   };
   for (const auto& item : daftar) {
     if (command != item.command) continue;
-    const bool ok = mulaiUjiTuning(item.uji, webServer.arg("dir") == "r" ? 1 : -1, now);
+    const int arah = webServer.arg("dir") == "r" ? 1 : -1;
+    const bool ok = mulaiUjiTuning(item.uji, arah, now);
+    if (ok) {
+      parameterUjiWall = parameterUntukUji(item.uji, arah);
+      if (parameterUjiWall) {
+        ++idUjiWall;
+        perintahUjiWall = item.command;
+        arahKeluarUjiWall = arah > 0 ? 'r' : 'l';
+      }
+      revisiUjiWall = configRev;
+    }
     if (!ok) setLastMsg(robotAktif || modeManual ? "Hentikan robot sebelum memulai uji."
                                                : "Kalibrasi 3 sensor sebelum memulai uji.");
     sendCmdAckJson(ok);
@@ -372,12 +481,18 @@ void setupWiFiPortal() {
   }
 
   static const char* headerEditor[] = {"X-Robot-Editor"};
+  uint64_t mac = ESP.getEfuseMac();
+  uint32_t id = 2166136261U;
+  for (int i = 0; i < 6; ++i, mac >>= 8) id = (id ^ (mac & 0xff)) * 16777619U;
+  snprintf(robotId, sizeof(robotId), "%08lx", (unsigned long)id);
+  snprintf(sesiWall, sizeof(sesiWall), "%08lx%08lx", (unsigned long)esp_random(), (unsigned long)esp_random());
   webServer.collectHeaders(headerEditor, 1);
   webServer.on("/",        HTTP_GET,  handleRoot);
   webServer.on("/status",  HTTP_GET,  handleStatus);
   webServer.on("/run-history", HTTP_GET, kirimRekamanRun);
   webServer.on("/config",  HTTP_GET,  handleConfig);
   webServer.on("/set",     HTTP_POST, handleSet);
+  webServer.on("/wall-correction", HTTP_POST, handleWallCorrection);
   webServer.on("/cmd",     HTTP_POST, handleCmd);
   webServer.on("/profile", HTTP_POST, handleProfile);
   webServer.on("/advanced", HTTP_GET, [] {
