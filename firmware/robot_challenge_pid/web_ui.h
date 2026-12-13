@@ -709,15 +709,15 @@ async function applyAdvanced(key){
   const input=document.getElementById('adv_'+key);
   if(!input.value || !input.reportValidity())return;
   busyReq=true;
+  beginPowerChange();
   try{
     const result=await fetchJSON('/advanced?k='+encodeURIComponent(key)+'&v='+encodeURIComponent(input.value),{method:'POST',headers:{'X-Robot-Editor':'1'}},2000);
     showToast(result.msg,result.ok);
     if(result.ok){
       document.getElementById('advancedStatus').textContent='Diterapkan';
-      await loadConfig();
     }
   }catch(e){showToast('Setelan belum terkonfirmasi.',false);}
-  finally{busyReq=false;}
+  finally{await finishPowerChange();busyReq=false;}
 }
 
 const missionActions=['Ikuti garis','Cari garis','Hindar Wall penuh','Belok Wall','Dorong','Mundur','Putar 180°','Selesai','Buka jalur Wall','Lewati Wall'];
@@ -916,6 +916,18 @@ const powerKeys=['wspd','bal','mkf','minL','minR'];
 const median=values=>[...values].sort((a,b)=>a-b)[1];
 let powerConfig=null;
 let replacePower=null;
+let powerChanging=false;
+
+function beginPowerChange(){
+  powerChanging=true;
+  resetPower(null);
+}
+
+function finishPowerChange(){
+  powerChanging=false;
+  curRev=0;
+  return loadConfig();
+}
 
 function resetPower(c){
   if(c && sameWallConfig(powerConfig,c) && powerConfig.robot===c.robot &&
@@ -934,6 +946,7 @@ function renderPower(save=false){
   replacePower=null;
   const c=powerConfig;
   if(!c){
+    powerSave.textContent='Simpan acuan penuh';
     powerStatus.textContent='Menunggu setelan robot. Ulangi pengukuran setelah setelan atau sesi berubah.';
     return;
   }
@@ -1092,7 +1105,7 @@ async function writeWallCorrection(action){
     params.set('v',s.next);
   }else if(!c.wallUndo)return;
   writingWallCorrection=true;
-  resetPower(null);
+  beginPowerChange();
   busyReq=true;
   ++configRequestVersion;
   const status=document.getElementById('wallCorrectionStatus');
@@ -1106,7 +1119,7 @@ async function writeWallCorrection(action){
   }catch(e){
     status.textContent='Koreksi belum terkonfirmasi. Memuat ulang setelan.';
   }finally{
-    await loadConfig();
+    await finishPowerChange();
     writingWallCorrection=false;
     busyReq=false;
     if(pendingSettings.size)flushSettings().catch(()=>showToast('Gagal mengirim setelan.',false));
@@ -1219,7 +1232,8 @@ async function loadConfig(){
     if(version!==configRequestVersion || pendingSettings.size || settingsRequest) return;
     curRev=c.rev;
     currentConfig=c;
-    resetPower(c);
+    // flushSettings may fetch a snapshot before the profile or reset takes effect.
+    if(!powerChanging)resetPower(c);
     if(wallMeasurement && !sameWallConfig(wallMeasurement.config,c))
       clearWallMeasurement('Setelan atau sesi robot berubah. Ulangi Run.');
     if(c.session){
@@ -1336,6 +1350,7 @@ async function cmd(c){
   motionPending=c.startsWith('uji_') || ['start','start_mission','teslurus','tes180','tes_av_l','tes_av_r','cal'].includes(c);
   if(motionPending) document.getElementById('btnRun').textContent='STOP';
   busyReq=true; showToast('Mengirim perintah...');
+  if(c==='reset')beginPowerChange();
   renderWallCorrection();
   try{
     await flushSettings();
@@ -1356,16 +1371,20 @@ async function cmd(c){
       if(version===commandVersion && sameWallConfig(currentConfig,res)){
         setWallMeasurement(c,dir,res.wallRun,currentConfig);
       }
-    }else if(res.rev && res.rev!==curRev) loadConfig();
+    }else if(c!=='reset' && res.rev && res.rev!==curRev) loadConfig();
   }catch(e){
     showToast('Gagal mengirim perintah.',false);
-  }finally{commandRequest=null; motionPending=false; busyReq=false; renderWallCorrection();}
+  }finally{
+    if(c==='reset')await finishPowerChange();
+    commandRequest=null; motionPending=false; busyReq=false; renderWallCorrection();
+  }
 }
 
 async function prof(act,slot){
   if(busyReq || (act==='clear' && !confirm('Hapus setelan di Profil '+slot+'?'))) return;
   busyReq=true;
   ++configRequestVersion;
+  if(act==='load')beginPowerChange();
   showToast('Memproses Profil '+slot+'...');
   try{
     await flushSettings();
@@ -1376,10 +1395,12 @@ async function prof(act,slot){
     }
     document.getElementById('msgBar').textContent=res.msg;
     showToast(res.msg,res.ok);
-    curRev=0;
-    await loadConfig();
   }catch(e){showToast('Gagal mengakses profil atau mengirim setelan.',false);}
-  finally{busyReq=false;}
+  finally{
+    if(act==='load')await finishPowerChange();
+    else await loadConfig();
+    busyReq=false;
+  }
 }
 
 async function sendManual(){
