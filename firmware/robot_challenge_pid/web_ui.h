@@ -670,7 +670,10 @@ function tab(n){
   document.getElementById('gTitle').innerHTML='🩺 Panduan Cepat (Tab '+n+') <span>▾</span>';
   document.getElementById('gList').innerHTML=(GUIDES[n]||[]).map(x=>'<li>'+x+'</li>').join('');
   if(n===5 && !missionLoaded && !missionEdited) loadMission();
-  if(n===6 && !flushHistoryRefresh()) loadRunHistory();
+  if(n===6){
+    if(historyLoading)historyRefreshPending=true;
+    if(!flushHistoryRefresh())loadRunHistory();
+  }
   if(n===7) loadAdvanced();
   if(previous!==n) schedulePoll(0);
 }
